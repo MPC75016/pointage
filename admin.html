@@ -635,7 +635,7 @@
     if (!w) return toast('Autorisez les fenêtres pop-up pour imprimer');
     var esc = function(x){ return String(x == null ? '' : x).replace(/[&<>"']/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]; }); };
     var pages = list.map(function(x){
-      return '<section class="p"><div class="brand">MADY <span>PROCLEAN</span></div>' +
+      return '<section class="p">' +
         '<h1>POINTAGE</h1><p class="site">' + esc(x.s.nom) + '</p>' +
         '<img src="' + esc(x.src) + '" alt="QR code">' +
         '<ol><li>Scannez ce QR code avec l\'appareil photo de votre téléphone</li>' +
