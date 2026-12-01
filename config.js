@@ -1,2 +1,2 @@
-// ⚙️ Adresse du serveur Google Apps Script (déploiement « Pointage v1 »)
-window.POINTAGE_API = 'https://script.google.com/macros/s/AKfycbznk7-bSC-wgeUWUeqKfMd4a1Zpbud5F2WngGFwpDdigeEHoBAkzl6rgjBw3O-wySEFgA/exec';
+// ⚙️ Adresse du serveur Google Apps Script (compte suivi.pointages@madyproclean.com)
+window.POINTAGE_API = 'https://script.google.com/macros/s/AKfycbwOnYcj0Q77Oq3wgQBu3600YN2FhIPwnjmQB2tXKhaxjkt8_agIUDXsM1Elea7xlMA90A/exec';
