@@ -274,6 +274,7 @@
         <div class="row-flex"><h2>QR codes à afficher sur chaque site</h2><button class="btn pri sm" id="b-print-all">🖨 Imprimer toutes les affiches</button></div>
         <p class="muted" style="margin:0;font-size:14px">Collez l'affiche à l'entrée du local. Le pointage n'est accepté que si le téléphone de l'agent est sur place (GPS) : une photo du QR code ne suffit pas pour pointer depuis chez soi. Pour corriger une position, ouvrez cette page sur le site et touchez « Utiliser ma position ici ».</p>
       </div>
+      <div class="card" style="padding:10px 14px"><input id="q-sites" type="search" placeholder="🔍 Rechercher un site, un client, une adresse…" autocomplete="off" style="width:100%;font-size:16px;padding:10px 12px;border:1px solid #cfd9e3;border-radius:10px"><div class="muted" id="q-sites-n" style="font-size:13px;margin-top:6px"></div></div>
       <div class="sites" id="sites"></div>
     </section>
 
@@ -596,7 +597,7 @@
     D.sites.forEach(function(s){
       var box = el('div', { cls: 'qr' });
       var gps = s.lat != null ? badge('GPS OK · rayon ' + s.rayon + ' m', 'b-ok') : badge('Position GPS manquante', 'b-bad');
-      var card = el('div', { cls: 'site' }, [
+      var card = el('div', { cls: 'site', 'data-q': norm([s.nom, s.client, s.adresse].join(' ')) }, [
         el('h3', { text: s.nom }),
         el('div', { cls: 'muted', style: 'font-size:13px;margin-top:2px', text: [s.client, s.adresse].filter(Boolean).join(' · ') || ' ' }),
         el('div', { style: 'margin-top:8px' }, [gps, s.actif ? null : badge('Désactivé', 'b-grey')]),
@@ -610,6 +611,16 @@
       wrap.appendChild(card);
       if (s.cle) qrInto(box, siteUrl(s));
     });
+    filtreSites();
+  }
+  function norm(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+  function filtreSites(){
+    var q = norm($('q-sites').value).trim().split(/\s+/).filter(Boolean), n = 0, cards = document.querySelectorAll('#sites .site');
+    [].forEach.call(cards, function(c){
+      var ok = q.every(function(m){ return c.getAttribute('data-q').indexOf(m) !== -1; });
+      c.style.display = ok ? '' : 'none'; if (ok) n++;
+    });
+    $('q-sites-n').textContent = q.length ? n + ' site' + (n > 1 ? 's' : '') + ' sur ' + cards.length : '';
   }
 
   function copy(t){
@@ -1075,6 +1086,7 @@
   }); });
   ['f-site','f-agent','f-type','f-stat'].forEach(function(id){ $(id).addEventListener('change', renderHist); });
   $('b-csv').addEventListener('click', csv);
+  $('q-sites').addEventListener('input', filtreSites);
   $('b-print-all').addEventListener('click', function(){
     var boxes = document.querySelectorAll('#sites .qr');
     var withKey = D.sites.filter(function(s){ return s.cle; });
