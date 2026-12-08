@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d2b45">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Alertes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Alertes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{--ink:#0d2b45;--muted:#5b6b7b;--line:#dfe6ee;--bg:#f3f6f9;--card:#fff;--red:#c2410c;--red-bg:#fff1e8;--green:#15803d;--green-bg:#e9f8ef;--amber:#a16207;--amber-bg:#fef6dc}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;-webkit-text-size-adjust:100%}
+  header{background:var(--ink);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 0;position:sticky;top:0;z-index:5}
+  header .top{display:flex;align-items:center;gap:10px}
+  header h1{font-size:20px;margin:0;flex:1}
+  header .who{font-size:13px;color:#a9c3d8;margin-top:2px}
+  .ref{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:10px;width:42px;height:42px;font-size:20px;cursor:pointer}
+  nav{display:flex;margin-top:10px}
+  nav button{flex:1;background:none;border:0;color:#a9c3d8;font:600 15px inherit;font-family:inherit;padding:11px 6px;border-bottom:3px solid transparent;cursor:pointer}
+  nav button.on{color:#fff;border-bottom-color:#f97316}
+  nav .n{display:inline-block;min-width:20px;padding:1px 6px;border-radius:99px;background:#f97316;color:#fff;font-size:12px;margin-left:4px}
+  main{padding:14px 14px calc(30px + env(safe-area-inset-bottom));max-width:640px;margin:0 auto}
+  .card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:0 1px 6px rgba(13,43,69,.08)}
+  .banner{border-left:5px solid #f97316}
+  .banner p{margin:6px 0 12px;color:var(--muted);font-size:14px;line-height:1.45}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:12px;padding:13px 16px;font:600 16px inherit;font-family:inherit;cursor:pointer;text-decoration:none}
+  .pri{background:var(--ink);color:#fff}.sec{background:#e8eef4;color:var(--ink)}.call{background:var(--green);color:#fff}
+  .full{width:100%}
+  .an h2{font-size:17px;margin:0}
+  .meta{color:var(--muted);font-size:14px;margin-top:4px;line-height:1.45}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .chip{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12.5px;font-weight:700}
+  .c-todo{background:var(--red-bg);color:var(--red)}.c-cours{background:var(--amber-bg);color:var(--amber)}.c-ok{background:var(--green-bg);color:var(--green)}
+  .head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+  .hist{margin-top:10px;border-top:1px solid var(--line);padding-top:8px;font-size:14px}
+  .hist div{margin:4px 0}.hist b{font-weight:600}
+  .empty{text-align:center;color:var(--muted);padding:30px 10px}
+  .err{background:var(--red-bg);color:var(--red);border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:15px}
+  .spin{width:34px;height:34px;border:4px solid #c9d6e2;border-top-color:var(--ink);border-radius:50%;animation:s 1s linear infinite;margin:40px auto}
+  @keyframes s{to{transform:rotate(360deg)}}
+  .hidden{display:none!important}
+  /* formulaire de retour */
+  .sheet{position:fixed;inset:0;background:rgba(13,43,69,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+  .sheet .box{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+  .sheet h3{margin:0 0 4px;font-size:18px}
+  .opt{display:flex;align-items:center;gap:12px;border:2px solid var(--line);border-radius:12px;padding:12px;margin:8px 0;cursor:pointer;font-size:15.5px}
+  .opt input{width:20px;height:20px;accent-color:var(--ink);flex:none}
+  .opt.on{border-color:var(--ink);background:#f3f7fb}
+  label.f{display:block;font-weight:600;font-size:14px;margin:12px 0 6px}
+  textarea,input[type=text]{width:100%;border:1px solid #cfd9e3;border-radius:12px;padding:12px;font:16px inherit;font-family:inherit}
+  textarea{min-height:90px;resize:vertical}
+  .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;font-size:15px;z-index:30;max-width:90%}
+  .steps{margin:8px 0 0;padding-left:20px;font-size:14px;line-height:1.6;color:var(--ink)}
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><div style="flex:1"><h1>Alertes</h1><div class="who" id="who"></div></div><button class="ref" id="b-ref" aria-label="Actualiser">↻</button></div>
+  <nav><button class="on" data-v="todo">À traiter <span class="n hidden" id="n-todo"></span></button><button data-v="done">Traitées</button></nav>
+</header>
+<main>
+  <div id="err" class="err hidden"></div>
+  <div id="notif"></div>
+  <div id="load" class="spin"></div>
+  <div id="list"></div>
+</main>
+
+<div class="sheet hidden" id="sheet"><div class="box">
+  <h3 id="f-titre">Votre retour</h3>
+  <div class="meta" id="f-meta"></div>
+  <label class="f">Qu'avez-vous fait ?</label>
+  <div id="f-opts"></div>
+  <div id="f-remp-w" class="hidden"><label class="f" for="f-remp">Nom du remplaçant</label><input type="text" id="f-remp" maxlength="80" autocomplete="off"></div>
+  <label class="f" for="f-com">Commentaire <span id="f-com-req" style="font-weight:400;color:var(--muted)">(facultatif)</span></label>
+  <textarea id="f-com" maxlength="500" placeholder="Ce que l'agent a répondu, ce qui a été mis en place…"></textarea>
+  <div id="f-err" class="err hidden" style="margin-top:10px"></div>
+  <div class="row"><button class="btn pri" id="f-send" style="flex:1">Envoyer au bureau</button><button class="btn sec" id="f-cancel">Annuler</button></div>
+</div></div>
+
+<script src="../config.js"></script>
+<script>
+(function(){
+  var API = window.POINTAGE_API;
+  var VAPID = 'BCE1bpnCdzhX7X7rp8uaDL2lHzi6tciEnj2INA5Ti-M9qPv3Cgc46hs0E1qSFH8LavIImK8hwiQDMtl1QAOfrSw';
+  var $ = function(id){ return document.getElementById(id); };
+  var store = { get: function(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set: function(k, v){ try { localStorage.setItem(k, v); } catch(e){} } };
+  var qs = new URLSearchParams(location.search);
+  var T = qs.get('t') || store.get('alertes_t') || '';
+  if (qs.get('t')) store.set('alertes_t', qs.get('t'));
+  var D = null, vue = 'todo', cur = null, choix = '';
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
+  function el(tag, attrs, kids){
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function(k){
+      if (k === 'text') e.textContent = attrs[k]; else if (k === 'cls') e.className = attrs[k];
+      else if (k.indexOf('on') === 0) e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function(c){ if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function toast(t){ var x = el('div', { cls: 'toast', text: t }); document.body.appendChild(x); setTimeout(function(){ x.remove(); }, 3500); }
+  function api(action, data){
+    return fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ action: action, t: T }, data || {})) })
+      .catch(function(){ throw new Error('Pas de connexion internet.'); })
+      .then(function(r){ return r.json(); })
+      .then(function(j){ if (!j.ok) throw new Error(j.error || 'Erreur'); return j; });
+  }
+  function err(m){ $('err').textContent = m || ''; $('err').classList.toggle('hidden', !m); }
+
+  // ---------- Notifications
+  function b64(s){ s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var r = atob(s), a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
+  var swReg = null;
+  function initSW(){
+    if (!('serviceWorker' in navigator)) return Promise.resolve(null);
+    var att = new Promise(function(ok){ setTimeout(function(){ ok(null); }, 8000); });
+    return Promise.race([navigator.serviceWorker.register('sw.js').then(function(r){ swReg = r; return navigator.serviceWorker.ready; }).then(function(r){ swReg = r; return r; }), att]).catch(function(){ return null; });
+  }
+  function etatNotif(){
+    if (!('Notification' in window) || !('PushManager' in window) || !('serviceWorker' in navigator)) return ios && !standalone ? 'ios-install' : 'non';
+    if (Notification.permission === 'denied') return 'refuse';
+    if (Notification.permission !== 'granted') return 'a-activer';
+    return 'ok';
+  }
+  function renderNotif(){
+    var w = $('notif'); w.textContent = '';
+    var e = etatNotif();
+    if (e === 'ok') {
+      if (swReg) swReg.pushManager.getSubscription().then(function(s){ if (!s) { renderBanner('a-activer'); } else if (D && !D.appareils) abonner(true); });
+      return;
+    }
+    renderBanner(e);
+  }
+  function renderBanner(e){
+    var w = $('notif'); w.textContent = '';
+    var c = el('div', { cls: 'card banner' });
+    if (e === 'ios-install') {
+      c.appendChild(el('b', { text: 'Installez l\'appli pour recevoir les alertes' }));
+      var ol = el('ol', { cls: 'steps' }, [el('li', { text: 'Touchez le bouton Partager (carré avec une flèche) en bas de Safari.' }), el('li', { text: 'Choisissez « Sur l\'écran d\'accueil », puis « Ajouter ».' }), el('li', { text: 'Ouvrez l\'icône « Alertes » sur votre écran d\'accueil et activez les notifications.' })]);
+      c.appendChild(ol);
+    } else if (e === 'refuse') {
+      c.appendChild(el('b', { text: 'Les notifications sont bloquées' }));
+      c.appendChild(el('p', { text: 'Autorisez-les dans les réglages du téléphone (Notifications → Alertes, ou réglages du site dans Chrome), puis revenez ici.' }));
+    } else if (e === 'non') {
+      c.appendChild(el('b', { text: 'Ce navigateur ne reçoit pas les notifications' }));
+      c.appendChild(el('p', { text: 'Ouvrez ce lien avec Chrome (Android) ou Safari (iPhone).' }));
+    } else {
+      c.appendChild(el('b', { text: 'Activez les notifications' }));
+      c.appendChild(el('p', { text: 'Pour être prévenu tout de suite quand un agent de vos sites ne pointe pas.' + (!standalone && !ios ? ' Astuce : ajoutez aussi l\'appli à l\'écran d\'accueil (menu ⋮ → Installer l\'application).' : '') }));
+      c.appendChild(el('button', { cls: 'btn pri full', text: '🔔 Activer les notifications', onclick: function(){ abonner(false); } }));
+    }
+    w.appendChild(c);
+  }
+  function abonner(silencieux){
+    var p = Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission();
+    return p.then(function(perm){
+      if (perm !== 'granted') { renderNotif(); throw new Error('stop'); }
+      return (swReg ? Promise.resolve(swReg) : initSW());
+    }).then(function(r){
+      if (!r) throw new Error('Notifications indisponibles sur ce téléphone.');
+      return r.pushManager.getSubscription().then(function(s){ return s || r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID) }); });
+    }).then(function(sub){
+      return api('sup_abonner', { sub: JSON.parse(JSON.stringify(sub)) });
+    }).then(function(){
+      if (D) D.appareils = (D.appareils || 0) + 1;
+      $('notif').textContent = '';
+      if (!silencieux) return api('sup_test').then(function(){ toast('Notifications activées ✔'); });
+    }).catch(function(e){ if (e.message !== 'stop' && !silencieux) toast(e.message); });
+  }
+
+  // ---------- Données
+  function charger(silent){
+    if (!T) { $('load').classList.add('hidden'); err('Ouvrez le lien personnel envoyé par le bureau.'); return; }
+    if (!silent) $('load').classList.remove('hidden');
+    return api('sup_moi').then(function(r){ D = r; err(''); render(); renderNotif(); ouvrirHash(); })
+      .catch(function(e){ err(e.message); })
+      .then(function(){ $('load').classList.add('hidden'); });
+  }
+  function aTraiter(a){ return a.traitement !== 'Traité'; }
+  function chip(a){
+    if (a.traitement === 'Traité') return el('span', { cls: 'chip c-ok', text: 'Traité' });
+    if (a.traitement === 'En cours') return el('span', { cls: 'chip c-cours', text: 'En cours' });
+    return el('span', { cls: 'chip c-todo', text: 'À traiter' });
+  }
+  function render(){
+    if (!D) return;
+    $('who').textContent = D.nom + (D.sites.length ? ' · ' + D.sites.length + ' site' + (D.sites.length > 1 ? 's' : '') : '');
+    var todo = D.anomalies.filter(aTraiter), done = D.anomalies.filter(function(a){ return !aTraiter(a); });
+    $('n-todo').textContent = todo.length; $('n-todo').classList.toggle('hidden', !todo.length);
+    [].forEach.call(document.querySelectorAll('nav button'), function(b){ b.classList.toggle('on', b.getAttribute('data-v') === vue); });
+    var L = vue === 'todo' ? todo : done, w = $('list'); w.textContent = '';
+    if (!D.sites.length) w.appendChild(el('div', { cls: 'card empty', text: 'Aucun site ne vous est encore affecté. Le bureau doit vous en attribuer.' }));
+    if (!L.length) { w.appendChild(el('div', { cls: 'empty', text: vue === 'todo' ? '✅ Aucune anomalie à traiter.' : 'Aucune anomalie traitée ces 7 derniers jours.' })); return; }
+    L.forEach(function(a){
+      var c = el('div', { cls: 'card an', id: 'a-' + a.cle });
+      c.appendChild(el('div', { cls: 'head' }, [el('h2', { text: a.type }), chip(a)]));
+      c.appendChild(el('div', { cls: 'meta' }, [el('b', { text: a.site }), el('br'), a.agent + (a.prevu ? ' · prévu ' + a.prevu : ''), el('br'), a.detail, el('br'), 'Signalé le ' + a.quand]));
+      var row = el('div', { cls: 'row' });
+      if (a.tel) row.appendChild(el('a', { cls: 'btn call', href: 'tel:' + a.tel.replace(/[^\d+]/g, ''), text: '📞 Appeler l\'agent' }));
+      row.appendChild(el('button', { cls: 'btn ' + (aTraiter(a) ? 'pri' : 'sec'), text: aTraiter(a) ? 'Faire un retour' : 'Compléter', onclick: function(){ ouvrir(a); } }));
+      c.appendChild(row);
+      if (a.historique && a.historique.length) {
+        var h = el('div', { cls: 'hist' });
+        a.historique.forEach(function(x){ h.appendChild(el('div', {}, [el('b', { text: x.quand + ' · ' + x.action }), x.commentaire ? ' — ' + x.commentaire : ''])); });
+        c.appendChild(h);
+      }
+      w.appendChild(c);
+    });
+  }
+
+  // ---------- Retour
+  function ouvrir(a){
+    cur = a; choix = '';
+    $('f-titre').textContent = a.type;
+    $('f-meta').textContent = a.site + ' · ' + a.agent + (a.prevu ? ' · prévu ' + a.prevu : '');
+    var o = $('f-opts'); o.textContent = '';
+    D.actions.forEach(function(x){
+      var r = el('input', { type: 'radio', name: 'act', value: x.k });
+      var lab = el('label', { cls: 'opt' }, [r, x.l]);
+      r.addEventListener('change', function(){ choix = x.k; majForm(); });
+      o.appendChild(lab);
+    });
+    $('f-remp').value = ''; $('f-com').value = ''; $('f-err').classList.add('hidden');
+    majForm();
+    $('sheet').classList.remove('hidden');
+  }
+  function majForm(){
+    [].forEach.call(document.querySelectorAll('.opt'), function(l){ l.classList.toggle('on', l.querySelector('input').checked); });
+    $('f-remp-w').classList.toggle('hidden', choix !== 'remplacant');
+    var req = choix === 'autre' || choix === 'joint_absent';
+    $('f-com-req').textContent = req ? '(obligatoire)' : '(facultatif)';
+    $('f-com').placeholder = choix === 'joint_absent' ? 'Motif donné par l\'agent (malade, retard transport…)' : 'Ce que l\'agent a répondu, ce qui a été mis en place…';
+  }
+  function fermer(){ $('sheet').classList.add('hidden'); cur = null; if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
+  $('f-cancel').addEventListener('click', fermer);
+  $('sheet').addEventListener('click', function(e){ if (e.target === $('sheet')) fermer(); });
+  $('f-send').addEventListener('click', function(){
+    if (!cur) return;
+    if (!choix) { $('f-err').textContent = 'Choisissez ce que vous avez fait.'; $('f-err').classList.remove('hidden'); return; }
+    var b = $('f-send'); b.disabled = true; b.textContent = 'Envoi…';
+    api('sup_traiter', { cle: cur.cle, choix: choix, commentaire: $('f-com').value, remplacant: $('f-remp').value })
+      .then(function(){ fermer(); toast('Retour envoyé au bureau ✔'); return charger(true); })
+      .catch(function(e){ $('f-err').textContent = e.message; $('f-err').classList.remove('hidden'); })
+      .then(function(){ b.disabled = false; b.textContent = 'Envoyer au bureau'; });
+  });
+  function ouvrirHash(h){
+    var k = decodeURIComponent((h || location.hash || '').slice(1));
+    if (!k || !D) return;
+    var a = D.anomalies.filter(function(x){ return x.cle === k; })[0];
+    if (!a) return;
+    vue = aTraiter(a) ? 'todo' : 'done'; render();
+    var c = $('a-' + a.cle); if (c) c.scrollIntoView({ block: 'center' });
+    if (aTraiter(a)) ouvrir(a);
+  }
+
+  // ---------- Démarrage
+  [].forEach.call(document.querySelectorAll('nav button'), function(b){ b.addEventListener('click', function(){ vue = b.getAttribute('data-v'); render(); }); });
+  $('b-ref').addEventListener('click', function(){ charger(); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function(e){
+    if (e.data && e.data.type === 'maj') charger(true);
+    if (e.data && e.data.type === 'ouvrir') charger(true).then(function(){ ouvrirHash(e.data.hash); });
+  });
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) charger(true); });
+  setInterval(function(){ if (!document.hidden && $('sheet').classList.contains('hidden')) charger(true); }, 120000);
+  charger();
+  initSW().then(function(){ if (D) renderNotif(); });
+})();
+</script>
+</body>
+</html>

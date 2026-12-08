@@ -173,6 +173,7 @@
       <button class="tab" data-t="rapport">Prévu / Réalisé</button>
       <button class="tab" data-t="sites">Sites &amp; QR codes</button>
       <button class="tab" data-t="actifs">Sites actifs</button>
+      <button class="tab" data-t="sup">Superviseurs</button>
     </nav>
   </header>
 
@@ -233,7 +234,8 @@
     <section id="t-alerts" class="hidden">
       <div class="card">
         <h2>Alertes <span class="sub" id="alerts-sub"></span></h2>
-        <table class="resp" id="tb-alerts"><thead><tr><th>Quand</th><th>Type</th><th>Agent</th><th>Site</th><th>Prévu</th><th>Détail</th></tr></thead><tbody></tbody></table>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px" id="al-f"><button class="chip on" data-alf="">Toutes</button><button class="chip" data-alf="todo">À traiter</button><button class="chip" data-alf="cours">En cours</button><button class="chip" data-alf="ok">Traitées</button></div>
+        <table class="resp" id="tb-alerts"><thead><tr><th>Quand</th><th>Type</th><th>Agent</th><th>Site</th><th>Prévu</th><th>Détail</th><th>Superviseur</th><th>Retour</th></tr></thead><tbody></tbody></table>
       </div>
     </section>
 
@@ -305,6 +307,16 @@
       <div class="card" style="padding:0"><div id="ac-list"></div></div>
     </section>
 
+    <!-- Superviseurs -->
+    <section id="t-sup" class="hidden">
+      <div class="card">
+        <div class="row-flex"><h2>Superviseurs <span class="sub" id="sup-sub"></span></h2><button class="btn pri sm" id="sup-add">+ Ajouter un superviseur</button></div>
+        <p class="muted" style="margin:0;font-size:14px">Chaque superviseur reçoit sur son téléphone, dans l'appli « Alertes », les anomalies des sites qui lui sont affectés (absence, départ non pointé, pointage hors zone) et vous fait un retour. Il n'a aucun accès à ce tableau de bord. Envoyez-lui son lien personnel : il l'ouvre, ajoute l'appli à son écran d'accueil et active les notifications.</p>
+      </div>
+      <div id="sup-err" class="err hidden" style="margin-bottom:12px"></div>
+      <div id="sup-list"></div>
+    </section>
+
     <!-- Planning -->
     <section id="t-planning" class="hidden">
       <div class="card">
@@ -338,6 +350,22 @@
       </div>
     </section>
   </main>
+  <div class="modal hidden" id="sup-modal"><div class="box">
+    <h3 id="sm-titre">Superviseur</h3>
+    <label for="sm-nom">Nom</label><input id="sm-nom" maxlength="80" style="width:100%;padding:10px;border:1px solid #cfd9e3;border-radius:10px;font:inherit;margin:4px 0 10px">
+    <label for="sm-tel">Téléphone (pour lui envoyer le lien par WhatsApp)</label><input id="sm-tel" maxlength="30" inputmode="tel" style="width:100%;padding:10px;border:1px solid #cfd9e3;border-radius:10px;font:inherit;margin:4px 0 10px">
+    <label for="sm-actif">Statut</label><select id="sm-actif" style="width:100%;padding:10px;border:1px solid #cfd9e3;border-radius:10px;font:inherit;margin:4px 0 10px"><option value="1">Actif</option><option value="0">Désactivé (ne reçoit plus rien, lien bloqué)</option></select>
+    <div id="sm-err" class="err hidden"></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn pri" id="sm-save" style="flex:1">Enregistrer</button><button class="btn sec" id="sm-cancel">Annuler</button></div>
+  </div></div>
+  <div class="modal hidden" id="ss-modal"><div class="box" style="max-width:600px">
+    <h3 id="ss-titre">Sites</h3>
+    <input id="ss-q" type="search" placeholder="🔍 Rechercher un site…" autocomplete="off" style="width:100%;padding:10px;border:1px solid #cfd9e3;border-radius:10px;font:inherit;margin-bottom:8px">
+    <div class="muted" id="ss-n" style="font-size:13px;margin-bottom:6px"></div>
+    <div id="ss-list" style="border:1px solid var(--line);border-radius:12px;max-height:52vh;overflow:auto"></div>
+    <div id="ss-err" class="err hidden" style="margin-top:8px"></div>
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn pri" id="ss-save" style="flex:1">Enregistrer</button><button class="btn sec" id="ss-cancel">Annuler</button></div>
+  </div></div>
   <div class="modal hidden" id="pl-modal">
     <div class="box">
       <h3 id="f-title">Nouveau créneau</h3>
@@ -479,7 +507,7 @@
 
   function render(){
     if (!D) return;
-    renderToday(); renderHist(); renderAlerts(); renderSites(); renderActifs();
+    renderToday(); renderHist(); renderAlerts(); renderSites(); renderActifs(); renderSup();
     var nA = D.alertes.length;
     $('n-alerts').textContent = nA; $('n-alerts').classList.toggle('hidden', !nA);
   }
@@ -597,10 +625,24 @@
   // ---------- Alertes
   function renderAlerts(){
     $('alerts-sub').textContent = '· du ' + fr(D.du) + ' au ' + fr(D.au) + ' (période de l\'onglet Historique)';
-    fill('tb-alerts', D.alertes.map(function(a){
+    var L = D.alertes.filter(function(a){
+      if (!alF) return true;
+      if (alF === 'ok') return a.traitement === 'Traité';
+      if (alF === 'cours') return a.traitement === 'En cours';
+      return a.supId && a.traitement !== 'Traité' && a.traitement !== 'En cours';
+    });
+    fill('tb-alerts', L.map(function(a){
       var c = /Absence|non pointé|hors zone/i.test(a.type) ? 'b-bad' : 'b-warn';
-      return el('tr', null, [td('Quand', a.quand, 'num'), td('Type', badge(a.type, c)), td('Agent', a.agent, 'head'), td('Site', a.site), td('Prévu', a.prevu, 'num'), td('Détail', a.detail)]);
-    }), 'Aucune alerte sur la période. 👍');
+      var ret = null;
+      if (a.supId) {
+        var st = a.traitement === 'Traité' ? badge('Traité', 'b-ok') : a.traitement === 'En cours' ? badge('En cours', 'b-warn') : badge('Pas encore de retour', 'b-bad');
+        ret = el('div', { title: (a.historique || []).map(function(h){ return h.quand + ' · ' + h.action + (h.commentaire ? ' — ' + h.commentaire : ''); }).join('\n') },
+          [st, a.action ? el('div', { style: 'font-weight:600;margin-top:3px', text: a.action }) : null, a.commentaire ? el('div', { cls: 'muted', style: 'font-size:13px', text: '« ' + a.commentaire + ' »' }) : null,
+           a.traiteLe ? el('div', { cls: 'muted', style: 'font-size:12px', text: 'le ' + a.traiteLe + ((a.historique || []).length > 1 ? ' · ' + a.historique.length + ' retours' : '') }) : null]);
+      }
+      return el('tr', null, [td('Quand', a.quand, 'num'), td('Type', badge(a.type, c)), td('Agent', a.agent, 'head'), td('Site', a.site), td('Prévu', a.prevu, 'num'), td('Détail', a.detail),
+        td('Superviseur', a.superviseur || '—'), td('Retour', ret || el('span', { cls: 'muted', text: a.supId ? '' : 'site sans superviseur' }))]);
+    }), alF ? 'Aucune alerte dans ce filtre.' : 'Aucune alerte sur la période. 👍');
   }
 
   // ---------- Sites & QR
@@ -1133,12 +1175,115 @@
   $('ac-all').addEventListener('click', function(){ var L = acVisibles().filter(function(s){ return !s.alertes; }); if (L.length && confirm('Activer les alertes e-mail pour ' + L.length + ' site(s) ?')) acSet(L, true); });
   $('ac-none').addEventListener('click', function(){ var L = acVisibles().filter(function(s){ return s.alertes; }); if (L.length && confirm('Désactiver les alertes e-mail pour ' + L.length + ' site(s) ?')) acSet(L, false); });
 
+
+  // ---------- Alertes : filtre de suivi
+  var alF = '';
+  [].forEach.call(document.querySelectorAll('[data-alf]'), function(b){ b.addEventListener('click', function(){
+    alF = b.getAttribute('data-alf');
+    [].forEach.call(document.querySelectorAll('[data-alf]'), function(x){ x.classList.toggle('on', x === b); });
+    renderAlerts();
+  }); });
+
+  // ---------- Superviseurs
+  var supEdit = null, ssSup = null, ssSel = {};
+  function supMaj(){ return D && D.superviseurs === undefined; }
+  function supErr(m){ $('sup-err').textContent = m || ''; $('sup-err').classList.toggle('hidden', !m); }
+  function renderSup(){
+    if (!D) return;
+    var w = $('sup-list'); w.textContent = '';
+    $('sup-add').disabled = supMaj();
+    if (supMaj()) { w.appendChild(el('div', { cls: 'err', text: 'Le script Google doit être mis à jour (nouveau Code.gs) pour gérer les superviseurs.' })); return; }
+    var sansSup = D.sites.filter(function(s){ return s.actif && !s.superviseur; }).length;
+    $('sup-sub').textContent = '· ' + D.superviseurs.length + ' superviseur' + (D.superviseurs.length > 1 ? 's' : '') + ' · ' + sansSup + ' site' + (sansSup > 1 ? 's' : '') + ' actif' + (sansSup > 1 ? 's' : '') + ' sans superviseur';
+    if (!D.superviseurs.length) { w.appendChild(el('div', { cls: 'card empty', text: 'Aucun superviseur. Cliquez sur « Ajouter un superviseur ».' })); return; }
+    D.superviseurs.forEach(function(u){
+      var sites = D.sites.filter(function(s){ return s.superviseur === u.id; });
+      var notif = !u.actif ? badge('Désactivé', 'b-bad') : u.appareils ? badge('🔔 Notifications activées' + (u.appareils > 1 ? ' (' + u.appareils + ' téléphones)' : ''), 'b-ok') : badge('Notifications pas encore activées', 'b-warn');
+      var c = el('div', { cls: 'card' }, [
+        el('div', { cls: 'row-flex', style: 'margin-bottom:6px' }, [el('h2', { text: u.nom }), notif]),
+        el('div', { cls: 'muted', style: 'font-size:14px' }, [(u.tel ? u.tel + ' · ' : '') + (u.derniere ? 'dernière ouverture de l\'appli le ' + u.derniere : 'n\'a pas encore ouvert l\'appli')]),
+        el('div', { style: 'margin:10px 0;font-size:14px' }, [el('b', { text: sites.length + ' site' + (sites.length > 1 ? 's' : '') + ' : ' }), sites.length ? sites.map(function(s){ return s.nom; }).sort().join(', ') : el('span', { cls: 'muted', text: 'aucun site affecté' })]),
+        el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, [
+          el('button', { cls: 'btn pri sm', text: '📍 Choisir ses sites', onclick: function(){ ouvrirSS(u); } }),
+          u.tel ? el('a', { cls: 'btn sec sm', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + waNum(u.tel) + '?text=' + encodeURIComponent(msgLien(u)), text: '💬 Envoyer le lien par WhatsApp' }) : null,
+          el('button', { cls: 'btn sec sm', text: '🔗 Copier le lien', onclick: function(){ copier(msgLien(u), 'Lien et explications copiés : collez-les dans un message.'); } }),
+          el('button', { cls: 'btn sec sm', text: '🔔 Tester la notification', onclick: function(e){ testSup(u, e.target); } }),
+          el('button', { cls: 'btn sec sm', text: '✏️ Modifier', onclick: function(){ ouvrirSM(u); } }),
+          el('button', { cls: 'btn sec sm', text: '♻️ Nouveau lien', onclick: function(){ nouveauLien(u); } })
+        ])
+      ]);
+      w.appendChild(c);
+    });
+  }
+  function waNum(t){ var n = String(t).replace(/[^\d+]/g, ''); if (n.indexOf('+') === 0) return n.slice(1); if (n.indexOf('00') === 0) return n.slice(2); if (n.indexOf('0') === 0) return '33' + n.slice(1); return n; }
+  function msgLien(u){
+    return 'Bonjour ' + u.nom + ',\n\nVoici ton lien personnel pour recevoir les alertes de pointage de tes sites :\n' + u.lien +
+      '\n\n1. Ouvre le lien (Chrome sur Android, Safari sur iPhone).\n2. Ajoute-le à l\'écran d\'accueil (Android : « Installer l\'application » ; iPhone : bouton Partager → « Sur l\'écran d\'accueil »).\n3. Ouvre l\'icône « Alertes » et touche « Activer les notifications ».\n\nQuand tu reçois une alerte, appelle l\'agent puis fais ton retour dans l\'appli. Ne transmets pas ce lien.';
+  }
+  function copier(t, ok){
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function(){ alert(ok); }, function(){ window.prompt('Copiez ce texte :', t); });
+  }
+  function testSup(u, b){
+    b.disabled = true; supErr('');
+    api('admin_sup_test', { id: u.id }).then(function(r){
+      alert(r.appareils ? 'Notification envoyée sur ' + r.envoyes + ' téléphone(s) sur ' + r.appareils + '.' : u.nom + ' n\'a pas encore activé les notifications sur son téléphone.');
+    }).catch(function(e){ supErr(e.message); }).then(function(){ b.disabled = false; });
+  }
+  function nouveauLien(u){
+    if (!confirm('Créer un nouveau lien pour ' + u.nom + ' ?\nL\'ancien lien ne marchera plus et il devra réactiver les notifications.')) return;
+    api('admin_sup_lien', { id: u.id }).then(function(){ return load(true); }).then(function(){ setTab('sup'); }).catch(function(e){ supErr(e.message); });
+  }
+  function ouvrirSM(u){
+    supEdit = u || null;
+    $('sm-titre').textContent = u ? 'Modifier ' + u.nom : 'Nouveau superviseur';
+    $('sm-nom').value = u ? u.nom : ''; $('sm-tel').value = u ? u.tel : ''; $('sm-actif').value = !u || u.actif ? '1' : '0';
+    $('sm-err').classList.add('hidden'); $('sup-modal').classList.remove('hidden'); $('sm-nom').focus();
+  }
+  $('sup-add').addEventListener('click', function(){ ouvrirSM(null); });
+  $('sm-cancel').addEventListener('click', function(){ $('sup-modal').classList.add('hidden'); });
+  $('sm-save').addEventListener('click', function(){
+    var b = $('sm-save'); b.disabled = true;
+    api('admin_sup_save', { sup: { id: supEdit ? supEdit.id : '', nom: $('sm-nom').value, tel: $('sm-tel').value, actif: $('sm-actif').value === '1' } })
+      .then(function(){ $('sup-modal').classList.add('hidden'); return load(true); }).then(function(){ setTab('sup'); })
+      .catch(function(e){ $('sm-err').textContent = e.message; $('sm-err').classList.remove('hidden'); })
+      .then(function(){ b.disabled = false; });
+  });
+  function ouvrirSS(u){
+    ssSup = u; ssSel = {};
+    D.sites.forEach(function(s){ if (s.superviseur === u.id) ssSel[s.id] = true; });
+    $('ss-titre').textContent = 'Sites de ' + u.nom; $('ss-q').value = ''; $('ss-err').classList.add('hidden');
+    renderSS(); $('ss-modal').classList.remove('hidden');
+  }
+  function renderSS(){
+    var noms = {}; D.superviseurs.forEach(function(x){ noms[x.id] = x.nom; });
+    var q = norm($('ss-q').value).trim().split(/\s+/).filter(Boolean), w = $('ss-list'); w.textContent = '';
+    D.sites.filter(function(s){ var t = norm([s.nom, s.client].join(' ')); return q.every(function(m){ return t.indexOf(m) !== -1; }); })
+      .sort(function(a, b){ return a.nom.localeCompare(b.nom, 'fr'); }).forEach(function(s){
+        var cb = el('input', { type: 'checkbox' }); cb.checked = !!ssSel[s.id];
+        cb.addEventListener('change', function(){ if (cb.checked) ssSel[s.id] = true; else delete ssSel[s.id]; renderSS(); });
+        var autre = s.superviseur && s.superviseur !== ssSup.id ? noms[s.superviseur] || s.superviseur : '';
+        w.appendChild(el('label', { cls: 'ac-row' + (ssSel[s.id] ? ' on' : '') }, [cb, el('div', { style: 'flex:1;min-width:0' }, [el('div', { cls: 'nm', text: s.nom }),
+          el('div', { cls: 'cl', text: [s.client, autre ? (ssSel[s.id] ? 'sera retiré à ' + autre : 'actuellement : ' + autre) : '', s.actif ? '' : 'site désactivé'].filter(String).join(' · ') })])]));
+      });
+    var n = Object.keys(ssSel).length; $('ss-n').textContent = n + ' site' + (n > 1 ? 's' : '') + ' sélectionné' + (n > 1 ? 's' : '') + ' · un site n\'a qu\'un superviseur';
+  }
+  $('ss-q').addEventListener('input', renderSS);
+  $('ss-cancel').addEventListener('click', function(){ $('ss-modal').classList.add('hidden'); });
+  $('ss-save').addEventListener('click', function(){
+    var b = $('ss-save'); b.disabled = true;
+    api('admin_sup_sites', { id: ssSup.id, sites: Object.keys(ssSel) })
+      .then(function(){ $('ss-modal').classList.add('hidden'); return load(true); }).then(function(){ setTab('sup'); })
+      .catch(function(e){ $('ss-err').textContent = e.message; $('ss-err').classList.remove('hidden'); })
+      .then(function(){ b.disabled = false; });
+  });
+
   // ---------- Navigation
   function setTab(t){
     tab = t;
     [].forEach.call(document.querySelectorAll('.tab'), function(b){ b.classList.toggle('on', b.getAttribute('data-t') === t); });
     if (t === 'actifs') renderActifs();
-    ['today','hist','alerts','planning','rapport','sites','actifs'].forEach(function(x){ $('t-' + x).classList.toggle('hidden', x !== t); });
+    if (t === 'sup') renderSup();
+    ['today','hist','alerts','planning','rapport','sites','actifs','sup'].forEach(function(x){ $('t-' + x).classList.toggle('hidden', x !== t); });
     if (t === 'rapport') rpFillSel();
     if (t === 'planning') { if (!PL) loadPlanning(); else renderPlanning(); }
   }
