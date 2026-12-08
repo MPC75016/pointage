@@ -108,6 +108,13 @@
   .days button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 11px;font:inherit;font-size:14px;cursor:pointer;color:var(--ink)}
   .days button.on{background:var(--navy);border-color:var(--navy);color:#fff}
   .hint{font-size:12.5px;color:var(--muted);margin-top:4px}
+  .ac-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+  .ac-row:last-child{border-bottom:0}
+  .ac-row input{width:22px;height:22px;flex:none;accent-color:#15803d;cursor:pointer}
+  .ac-row .nm{font-weight:600}.ac-row .cl{font-size:13px;color:var(--muted)}
+  .ac-row.on{background:#f0fdf4}
+  .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+
   @media (max-width:760px){
     .wk{grid-template-columns:1fr}
     .day{min-height:0}
@@ -165,6 +172,7 @@
       <button class="tab" data-t="planning">Planning</button>
       <button class="tab" data-t="rapport">Prévu / Réalisé</button>
       <button class="tab" data-t="sites">Sites &amp; QR codes</button>
+      <button class="tab" data-t="actifs">Sites actifs</button>
     </nav>
   </header>
 
@@ -276,6 +284,25 @@
       </div>
       <div class="card" style="padding:10px 14px"><input id="q-sites" type="search" placeholder="🔍 Rechercher un site, un client, une adresse…" autocomplete="off" style="width:100%;font-size:16px;padding:10px 12px;border:1px solid #cfd9e3;border-radius:10px"><div class="muted" id="q-sites-n" style="font-size:13px;margin-top:6px"></div></div>
       <div class="sites" id="sites"></div>
+    </section>
+
+    <!-- Sites actifs (alertes e-mail) -->
+    <section id="t-actifs" class="hidden">
+      <div class="card">
+        <h2>Sites actifs : alertes par e-mail</h2>
+        <p class="muted" style="margin:4px 0 10px;font-size:14px">Cochez les sites pour lesquels vous voulez recevoir un e-mail en cas de retard, d'absence ou d'anomalie. Les autres sites continuent d'être suivis ici (onglets Aujourd'hui et Alertes) mais n'envoient pas d'e-mail.</p>
+        <div id="ac-regl" style="display:grid;gap:8px;font-size:14px"></div>
+      </div>
+      <div class="card" style="padding:10px 14px">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input id="q-actifs" type="search" placeholder="🔍 Rechercher un site, un client…" autocomplete="off" style="flex:1;min-width:200px;font-size:16px;padding:10px 12px;border:1px solid #cfd9e3;border-radius:10px">
+          <button class="chip" data-af="">Tous</button><button class="chip" data-af="on">Actifs</button><button class="chip" data-af="off">Non actifs</button>
+          <button class="btn sec sm" id="ac-all">Tout cocher</button><button class="btn sec sm" id="ac-none">Tout décocher</button>
+        </div>
+        <div class="muted" id="ac-n" style="font-size:13px;margin-top:8px"></div>
+      </div>
+      <div id="ac-err" class="err hidden" style="margin-bottom:12px"></div>
+      <div class="card" style="padding:0"><div id="ac-list"></div></div>
     </section>
 
     <!-- Planning -->
@@ -452,7 +479,7 @@
 
   function render(){
     if (!D) return;
-    renderToday(); renderHist(); renderAlerts(); renderSites();
+    renderToday(); renderHist(); renderAlerts(); renderSites(); renderActifs();
     var nA = D.alertes.length;
     $('n-alerts').textContent = nA; $('n-alerts').classList.toggle('hidden', !nA);
   }
@@ -1042,11 +1069,76 @@
   $('rp-csv').addEventListener('click', rpCsv);
   rpPeriod('month');
 
+
+  // ---------- Sites actifs (alertes e-mail)
+  var acF = '', acBusy = 0;
+  function acMaj(){ return D && D.sites && D.sites.length && D.sites[0].alertes === undefined; }
+  function renderActifs(){
+    if (!D) return;
+    var regl = D.reglagesAlertes, R = $('ac-regl'); R.textContent = '';
+    if (acMaj()) {
+      R.appendChild(el('div', { cls: 'err', text: 'Le script Google doit être mis à jour pour activer cet onglet (nouveau Code.gs). En attendant, les e-mails partent comme avant pour tous les sites.' }));
+    } else if (regl) {
+      R.appendChild(el('div', {}, ['Retards, pointages hors zone, départs anticipés : ', badge(regl.anomalies ? 'e-mail activé' : 'e-mail désactivé (NOTIF_ANOMALIES)', regl.anomalies ? 'b-ok' : 'b-bad')]));
+      var sel = el('select', { id: 'ac-deb', style: 'padding:6px 8px;border:1px solid #cfd9e3;border-radius:8px;font:inherit' });
+      [['PAUSE', 'En pause'], ['DATE', 'Actives à partir du…']].forEach(function(o){ var op = el('option', { value: o[0], text: o[1] }); sel.appendChild(op); });
+      var dIn = el('input', { type: 'date', id: 'ac-date', style: 'padding:5px 8px;border:1px solid #cfd9e3;border-radius:8px;font:inherit' });
+      var isPause = regl.absences === 'PAUSE';
+      sel.value = isPause ? 'PAUSE' : 'DATE'; dIn.value = /^\d{4}-\d{2}-\d{2}$/.test(regl.absences) ? regl.absences : (D.aujourdhui || '');
+      dIn.classList.toggle('hidden', isPause);
+      sel.addEventListener('change', function(){ dIn.classList.toggle('hidden', sel.value === 'PAUSE'); });
+      var go = el('button', { cls: 'btn pri sm', text: 'Enregistrer', onclick: function(){
+        var v = sel.value === 'PAUSE' ? 'PAUSE' : dIn.value;
+        if (!v) return;
+        go.disabled = true;
+        api('admin_debut_alertes', { debut: v }).then(function(r){ D.reglagesAlertes = r.reglagesAlertes; renderActifs(); })
+          .catch(function(e){ acErr(e.message); go.disabled = false; });
+      } });
+      R.appendChild(el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;align-items:center' }, ['Absences et départs non pointés : ',
+        badge(isPause ? 'en pause' : 'actives à partir du ' + regl.absences.split('-').reverse().join('/'), isPause ? 'b-warn' : 'b-ok'), sel, dIn, go]));
+      R.appendChild(el('div', { cls: 'hint', text: 'E-mails envoyés à : ' + (regl.email || '—') + ' (ligne EMAIL_NOTIF de l\'onglet Paramètres).' }));
+    }
+    var q = norm($('q-actifs').value).trim().split(/\s+/).filter(Boolean);
+    var L = D.sites.filter(function(s){
+      if (acF === 'on' && !s.alertes) return false; if (acF === 'off' && s.alertes) return false;
+      var t = norm([s.nom, s.client, s.adresse, s.id].join(' '));
+      return q.every(function(m){ return t.indexOf(m) !== -1; });
+    });
+    var nOn = D.sites.filter(function(s){ return s.alertes; }).length;
+    $('ac-n').textContent = nOn + ' site' + (nOn > 1 ? 's' : '') + ' actif' + (nOn > 1 ? 's' : '') + ' sur ' + D.sites.length + (L.length !== D.sites.length ? ' · ' + L.length + ' affiché' + (L.length > 1 ? 's' : '') : '') + (acBusy ? ' · enregistrement…' : '');
+    [].forEach.call(document.querySelectorAll('[data-af]'), function(b){ b.classList.toggle('on', b.getAttribute('data-af') === acF); });
+    var wrap = $('ac-list'); wrap.textContent = '';
+    if (!L.length) { wrap.appendChild(el('div', { cls: 'empty', style: 'padding:18px', text: 'Aucun site.' })); return; }
+    L.slice().sort(function(a, b){ return a.nom.localeCompare(b.nom, 'fr'); }).forEach(function(s){
+      var cb = el('input', { type: 'checkbox', 'aria-label': 'Alertes e-mail pour ' + s.nom });
+      cb.checked = !!s.alertes; cb.disabled = acMaj();
+      cb.addEventListener('change', function(){ acSet([s], cb.checked); });
+      wrap.appendChild(el('label', { cls: 'ac-row' + (s.alertes ? ' on' : '') }, [cb,
+        el('div', { style: 'flex:1;min-width:0' }, [el('div', { cls: 'nm', text: s.nom }), el('div', { cls: 'cl', text: [s.client, s.actif ? '' : 'site désactivé'].filter(String).join(' · ') })]),
+        s.alertes ? badge('alertes e-mail', 'b-ok') : null]));
+    });
+  }
+  function acErr(m){ $('ac-err').textContent = m || ''; $('ac-err').classList.toggle('hidden', !m); }
+  function acSet(list, on){
+    if (!list.length || acMaj()) return;
+    var avant = list.map(function(s){ return s.alertes; });
+    list.forEach(function(s){ s.alertes = on; }); acBusy++; acErr(''); renderActifs();
+    api('admin_alertes_sites', { sites: list.map(function(s){ return { id: s.id, on: on }; }) })
+      .catch(function(e){ list.forEach(function(s, i){ s.alertes = avant[i]; }); acErr('Non enregistré : ' + e.message); })
+      .then(function(){ acBusy--; renderActifs(); });
+  }
+  $('q-actifs').addEventListener('input', renderActifs);
+  [].forEach.call(document.querySelectorAll('[data-af]'), function(b){ b.addEventListener('click', function(){ acF = b.getAttribute('data-af'); renderActifs(); }); });
+  function acVisibles(){ var q = norm($('q-actifs').value).trim().split(/\s+/).filter(Boolean); return D.sites.filter(function(s){ if (acF === 'on' && !s.alertes) return false; if (acF === 'off' && s.alertes) return false; var t = norm([s.nom, s.client, s.adresse, s.id].join(' ')); return q.every(function(m){ return t.indexOf(m) !== -1; }); }); }
+  $('ac-all').addEventListener('click', function(){ var L = acVisibles().filter(function(s){ return !s.alertes; }); if (L.length && confirm('Activer les alertes e-mail pour ' + L.length + ' site(s) ?')) acSet(L, true); });
+  $('ac-none').addEventListener('click', function(){ var L = acVisibles().filter(function(s){ return s.alertes; }); if (L.length && confirm('Désactiver les alertes e-mail pour ' + L.length + ' site(s) ?')) acSet(L, false); });
+
   // ---------- Navigation
   function setTab(t){
     tab = t;
     [].forEach.call(document.querySelectorAll('.tab'), function(b){ b.classList.toggle('on', b.getAttribute('data-t') === t); });
-    ['today','hist','alerts','planning','rapport','sites'].forEach(function(x){ $('t-' + x).classList.toggle('hidden', x !== t); });
+    if (t === 'actifs') renderActifs();
+    ['today','hist','alerts','planning','rapport','sites','actifs'].forEach(function(x){ $('t-' + x).classList.toggle('hidden', x !== t); });
     if (t === 'rapport') rpFillSel();
     if (t === 'planning') { if (!PL) loadPlanning(); else renderPlanning(); }
   }
