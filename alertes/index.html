@@ -221,7 +221,8 @@
     $('f-titre').textContent = a.type;
     $('f-meta').textContent = a.site + ' · ' + a.agent + (a.prevu ? ' · prévu ' + a.prevu : '');
     var o = $('f-opts'); o.textContent = '';
-    D.actions.forEach(function(x){
+    var ret = /retard/i.test(a.type);
+    D.actions.filter(function(x){ return ret ? ['retard_justifie', 'retard_averti', 'en_cours', 'autre'].indexOf(x.k) !== -1 : x.k.indexOf('retard_') !== 0; }).forEach(function(x){
       var r = el('input', { type: 'radio', name: 'act', value: x.k });
       var lab = el('label', { cls: 'opt' }, [r, x.l]);
       r.addEventListener('change', function(){ choix = x.k; majForm(); });
@@ -234,9 +235,9 @@
   function majForm(){
     [].forEach.call(document.querySelectorAll('.opt'), function(l){ l.classList.toggle('on', l.querySelector('input').checked); });
     $('f-remp-w').classList.toggle('hidden', choix !== 'remplacant');
-    var req = choix === 'autre' || choix === 'joint_absent';
+    var req = choix === 'autre' || choix === 'joint_absent' || choix === 'retard_justifie';
     $('f-com-req').textContent = req ? '(obligatoire)' : '(facultatif)';
-    $('f-com').placeholder = choix === 'joint_absent' ? 'Motif donné par l\'agent (malade, retard transport…)' : 'Ce que l\'agent a répondu, ce qui a été mis en place…';
+    $('f-com').placeholder = choix === 'joint_absent' || choix === 'retard_justifie' ? 'Motif donné par l\'agent (malade, transport…)' : 'Ce que l\'agent a répondu, ce qui a été mis en place…';
   }
   function fermer(){ $('sheet').classList.add('hidden'); cur = null; if (location.hash) history.replaceState(null, '', location.pathname + location.search); }
   $('f-cancel').addEventListener('click', fermer);
