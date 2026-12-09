@@ -98,11 +98,14 @@
   .day .spx{font-size:11px;font-weight:600;color:#92400e;background:#fef3c7;border-radius:6px;padding:3px 6px;margin:-2px 0 6px}
   .ferie{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-top:1px dashed var(--line);font-size:14px}
   .ferie:first-child{border-top:0}
-  .sp-r{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) 110px 110px;gap:8px;align-items:center;padding:8px 0;border-top:1px dashed var(--line);font-size:14px}
+  .sp-bulk{display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#f1f6fb;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;font-size:14px}
+  .sp-bulk select,.sp-bulk input{width:auto!important;flex:0 0 auto;padding:8px;border:1px solid #cfd9e3;border-radius:8px;font:inherit;background:#fff}
+  .sp-r input[type=checkbox]{width:18px;height:18px;padding:0}
+  .sp-r{display:grid;grid-template-columns:28px minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) 110px 110px;gap:8px;align-items:center;padding:8px 0;border-top:1px dashed var(--line);font-size:14px}
   .sp-r select,.sp-r input{width:100%;padding:8px;border:1px solid #cfd9e3;border-radius:8px;font:inherit;background:#fff}
   .sp-r input:disabled{opacity:.35}
   .sp-r.hd{font-size:12px;color:var(--muted);font-weight:600;border-top:0;padding-bottom:0}
-  @media (max-width:760px){.sp-r{grid-template-columns:1fr 1fr}.sp-r.hd{display:none}}
+  @media (max-width:760px){.sp-r{grid-template-columns:28px 1fr 1fr}.sp-r.hd{display:none}}
   .slot small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
   .rule{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
   .rule:last-child{border-bottom:0}
@@ -1602,9 +1605,29 @@
     if (!$('sp-du').value) { w.appendChild(el('div', { cls: 'muted', text: 'Indiquez la date pour voir les agents prévus ce jour-là.' })); return; }
     var L = spCreneaux();
     if (!L.length) { w.appendChild(el('div', { cls: 'muted', text: 'Aucun agent prévu sur ce restaurant à cette date.' })); return; }
-    w.appendChild(el('div', { cls: 'sp-r hd' }, [el('div', { text: 'Agent' }), el('div', { text: 'Horaire habituel' }), el('div', { text: 'Ce jour-là' }), el('div', { text: 'Début' }), el('div', { text: 'Fin' })]));
+    var coches = [];
+    var bc = el('select', { 'aria-label': 'Réglage pour les agents cochés' });
+    [['Horaires modifiés', 'Nouveaux horaires'], ['Fermé', 'Pas de prestation'], ['', 'Inchangé']].forEach(function(o){ bc.appendChild(el('option', { value: o[0], text: o[1] })); });
+    var bd = el('input', { type: 'time', 'aria-label': 'Début pour les agents cochés' }), bf = el('input', { type: 'time', 'aria-label': 'Fin pour les agents cochés' });
+    bc.addEventListener('change', function(){ bd.disabled = bf.disabled = bc.value !== 'Horaires modifiés'; });
+    var nb = el('b', { text: '0 agent coché' });
+    var majNb = function(){ var n = coches.filter(function(x){ return x.cb.checked; }).length; nb.textContent = n + ' agent' + (n > 1 ? 's' : '') + ' coché' + (n > 1 ? 's' : ''); tout.checked = n === coches.length; };
+    var bApp = el('button', { cls: 'btn pri sm', text: 'Appliquer aux agents cochés', onclick: function(){
+      var L = coches.filter(function(x){ return x.cb.checked; });
+      if (!L.length) return alert('Cochez d\'abord les agents concernés.');
+      if (bc.value === 'Horaires modifiés' && (!bd.value || !bf.value)) return alert('Indiquez le début et la fin.');
+      L.forEach(function(x){ x.e.choix = bc.value; if (bc.value === 'Horaires modifiés') { x.e.debut = bd.value; x.e.fin = bf.value; } x.e.coche = false; });
+      spTable();
+    } });
+    w.appendChild(el('div', { cls: 'sp-bulk' }, [nb, ' → ', bc, 'de', bd, 'à', bf, bApp]));
+    var tout = el('input', { type: 'checkbox', 'aria-label': 'Tout cocher', title: 'Tout cocher' });
+    tout.addEventListener('change', function(){ coches.forEach(function(x){ x.cb.checked = x.e.coche = tout.checked; }); majNb(); });
+    w.appendChild(el('div', { cls: 'sp-r hd' }, [tout, el('div', { text: 'Agent' }), el('div', { text: 'Horaire habituel' }), el('div', { text: 'Ce jour-là' }), el('div', { text: 'Début' }), el('div', { text: 'Fin' })]));
     L.forEach(function(c){
       var key = c.agentId + '|' + c.debut, e = spLigne[key] || (spLigne[key] = { choix: '', debut: c.debut, fin: c.fin });
+      var cb = el('input', { type: 'checkbox', 'aria-label': 'Cocher ' + nomAgent(c.agentId) }); cb.checked = !!e.coche;
+      cb.addEventListener('change', function(){ e.coche = cb.checked; majNb(); });
+      coches.push({ cb: cb, e: e });
       var sel = el('select', { 'aria-label': 'Ce jour-là pour ' + nomAgent(c.agentId) });
       [['', 'Inchangé'], ['Horaires modifiés', 'Nouveaux horaires'], ['Fermé', 'Pas de prestation']].forEach(function(o){ sel.appendChild(el('option', { value: o[0], text: o[1] })); });
       sel.value = e.choix;
@@ -1613,8 +1636,9 @@
       sel.addEventListener('change', function(){ e.choix = sel.value; maj(); });
       deb.addEventListener('input', function(){ e.debut = deb.value; }); fin.addEventListener('input', function(){ e.fin = fin.value; });
       maj();
-      w.appendChild(el('div', { cls: 'sp-r' }, [el('b', { text: nomAgent(c.agentId) }), el('span', { cls: 'muted', text: hTxt(c) }), sel, deb, fin]));
+      w.appendChild(el('div', { cls: 'sp-r' }, [cb, el('b', { text: nomAgent(c.agentId) }), el('span', { cls: 'muted', text: hTxt(c) }), sel, deb, fin]));
     });
+    majNb();
   }
   function spForm(){
     var t = $('sp-type').value, hm = t === 'Horaires modifiés', pa = t === 'Par agent';
