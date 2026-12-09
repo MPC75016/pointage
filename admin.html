@@ -97,6 +97,11 @@
   .day .spx{font-size:11px;font-weight:600;color:#92400e;background:#fef3c7;border-radius:6px;padding:3px 6px;margin:-2px 0 6px}
   .ferie{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:8px 0;border-top:1px dashed var(--line);font-size:14px}
   .ferie:first-child{border-top:0}
+  .sp-r{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) 110px 110px;gap:8px;align-items:center;padding:8px 0;border-top:1px dashed var(--line);font-size:14px}
+  .sp-r select,.sp-r input{width:100%;padding:8px;border:1px solid #cfd9e3;border-radius:8px;font:inherit;background:#fff}
+  .sp-r input:disabled{opacity:.35}
+  .sp-r.hd{font-size:12px;color:var(--muted);font-weight:600;border-top:0;padding-bottom:0}
+  @media (max-width:760px){.sp-r{grid-template-columns:1fr 1fr}.sp-r.hd{display:none}}
   .slot small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
   .rule{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
   .rule:last-child{border-bottom:0}
@@ -407,17 +412,18 @@
     <section id="t-spec" class="hidden">
       <div class="card">
         <h2 id="sp-titre">Nouveau jour spécial <span class="sub">jours fériés, fermetures, horaires adaptés</span></h2>
-        <p class="muted" style="margin:0 0 12px;font-size:14px">« Restaurant fermé » : personne n'est attendu ce jour-là, aucune alerte d'absence n'est envoyée. « Horaires modifiés » : les agents sont attendus aux nouvelles heures (les retards sont calculés sur ces heures).</p>
+        <p class="muted" style="margin:0 0 12px;font-size:14px">« Restaurant fermé » : personne n'est attendu ce jour-là, aucune alerte d'absence n'est envoyée. « Mêmes nouveaux horaires » : tous les agents sont attendus aux mêmes heures. « Horaires différents selon l'agent » : vous réglez chaque agent du restaurant (nouvelles heures ou pas de prestation). Les retards sont calculés sur les nouvelles heures.</p>
         <div class="rp-g">
           <div><label for="sp-du">Du</label><input type="date" id="sp-du"></div>
           <div><label for="sp-au">Au (inclus)</label><input type="date" id="sp-au"></div>
           <div><label for="sp-motif">Motif</label><input type="text" id="sp-motif" placeholder="ex. Noël, 1er mai, inventaire…"></div>
           <div><label for="sp-site">Restaurant</label><select id="sp-site"></select></div>
-          <div><label for="sp-agent">Agent (facultatif)</label><select id="sp-agent"></select></div>
-          <div><label for="sp-type">Planning ce jour-là</label><select id="sp-type"><option value="Fermé">Restaurant fermé (personne)</option><option value="Horaires modifiés">Horaires modifiés</option></select></div>
+          <div class="sp-ag"><label for="sp-agent">Agent (facultatif)</label><select id="sp-agent"></select></div>
+          <div><label for="sp-type">Planning ce jour-là</label><select id="sp-type"><option value="Fermé">Restaurant fermé (personne)</option><option value="Horaires modifiés">Mêmes nouveaux horaires pour tous</option><option value="Par agent">Horaires différents selon l'agent</option></select></div>
           <div class="sp-h"><label for="sp-deb">Nouvelle heure de début</label><input type="time" id="sp-deb"></div>
           <div class="sp-h"><label for="sp-fin">Nouvelle heure de fin</label><input type="time" id="sp-fin"></div>
         </div>
+        <div id="sp-tab" class="hidden" style="margin-top:14px"></div>
         <div id="sp-prev" class="muted" style="margin-top:12px;font-size:14px"></div>
         <div id="sp-err" class="err hidden" style="margin-top:10px"></div>
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="sp-save">Enregistrer le jour spécial</button><button class="btn sec hidden" id="sp-cancel">Annuler la modification</button></div>
@@ -949,7 +955,7 @@
       var col = el('div', { cls: 'day' + (di === todayIso ? ' today' : '') + (items.length ? '' : ' empty') },
         [el('h4', { text: JL[d.getDay()].slice(0, 3) + ' ' + fr(di).slice(0, 5) })]);
       var spJ = spDuJour(di);
-      if (spJ.length) col.appendChild(el('div', { cls: 'spx', title: 'Jour spécial', text: '★ ' + spJ.map(function(x){ return (x.motif || 'Jour spécial') + (x.type === 'Fermé' ? ' · fermé' : ' · horaires modifiés'); }).join(' / ') }));
+      if (spJ.length) col.appendChild(el('div', { cls: 'spx', title: 'Jour spécial', text: '★ ' + spJ.map(function(x){ return (x.motif || 'Jour spécial') + ' · ' + spTypeTxt(x); }).join(' / ') }));
       if (!items.length) col.appendChild(el('div', { cls: 'muted', style: 'font-size:12px', text: '—' }));
       items.forEach(function(o){
         var c = o.c;
@@ -1528,18 +1534,31 @@
   }
 
   // ---------- Jours spéciaux (fériés, fermetures, horaires adaptés)
+  var spGroupe = null, spLigne = {};
   function spCouvre(x, di){ return di >= x.du && di <= (x.au || x.du); }
+  function spScore(x){ return (x.orig ? 8 : 0) + (x.agentId ? 4 : 0) + (x.siteId ? 2 : 0) + (x.type === 'Fermé' ? 1 : 0); }
   function spPour(di, c){
-    var L = SPLIST.filter(function(x){ return spCouvre(x, di) && (!x.siteId || x.siteId === c.siteId) && (!x.agentId || x.agentId === c.agentId || x.agentId === c.remplace); });
-    return L.filter(function(x){ return x.type === 'Fermé'; })[0] || L.filter(function(x){ return x.type !== 'Fermé' && x.debut; })[0] || null;
+    var L = SPLIST.filter(function(x){ return spCouvre(x, di) && (!x.siteId || x.siteId === c.siteId) && (!x.agentId || x.agentId === c.agentId || x.agentId === c.remplace)
+      && (!x.orig || x.orig === c.debut) && (x.type === 'Fermé' || x.debut); });
+    return L.sort(function(a, b){ return spScore(b) - spScore(a); })[0] || null;
+  }
+  function spGroupes(L){
+    var G = {}, out = [];
+    L.forEach(function(x){
+      var k = x.groupe || x.id;
+      if (!G[k]) { G[k] = { id: x.id, groupe: x.groupe, du: x.du, au: x.au, siteId: x.siteId, agentId: x.agentId, type: x.groupe ? 'Par agent' : x.type, debut: x.debut, fin: x.fin, motif: x.motif, items: [] }; out.push(G[k]); }
+      G[k].items.push(x);
+    });
+    return out;
   }
   function spDuJour(di){
-    return SPLIST.filter(function(x){
+    return spGroupes(SPLIST.filter(function(x){
       if (!spCouvre(x, di)) return false;
       if (plMode === 'site') return !x.siteId || x.siteId === plSel;
-      return !x.agentId || x.agentId === plSel;
-    });
+      return (!x.agentId || x.agentId === plSel) && (!x.siteId || PL.some(function(c){ return c.agentId === plSel && c.siteId === x.siteId; }));
+    }));
   }
+  function spTypeTxt(g){ return g.type === 'Fermé' ? 'fermé' : g.type === 'Par agent' ? 'horaires par agent' : 'horaires modifiés'; }
   function paques(y){
     var a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
       h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
@@ -1554,7 +1573,7 @@
   }
   function spLabel(x){
     var q = x.siteId ? nomSite(x.siteId) : 'Tous les restaurants';
-    if (x.agentId) q += ' · ' + nomAgent(x.agentId);
+    if (x.agentId && x.type !== 'Par agent') q += ' · ' + nomAgent(x.agentId);
     return q;
   }
   function spPeriode(x){ return !x.au || x.au === x.du ? JL[new Date(x.du + 'T12:00').getDay()] + ' ' + fr(x.du) : 'du ' + fr(x.du) + ' au ' + fr(x.au); }
@@ -1566,53 +1585,98 @@
     opts('sp-agent', D.agents.filter(function(a){ return !site || ag[a.id]; }).map(function(a){ return [a.id, a.nom]; }).sort(function(a, b){ return a[1].localeCompare(b[1], 'fr'); }), 'Tous les agents');
     spForm(); spListe(); spFeries();
   }
+  // Créneaux du restaurant sur la période (un par agent et horaire habituel)
+  function spCreneaux(){
+    var du = $('sp-du').value, au = $('sp-au').value || du, site = $('sp-site').value, vu = {}, L = [];
+    if (!du || !site) return L;
+    for (var d = new Date(du + 'T12:00'), k = 0; iso(d) <= au && k < 62; d = addDays(d, 1), k++) {
+      occ(iso(d)).forEach(function(o){ var c = o.c; if (o.par || c.siteId !== site || !c.debut) return;
+        var key = c.agentId + '|' + c.debut; if (vu[key]) return; vu[key] = 1; L.push(c); });
+    }
+    return L.sort(function(a, b){ return nomAgent(a.agentId).localeCompare(nomAgent(b.agentId), 'fr') || a.debut.localeCompare(b.debut); });
+  }
+  function spTable(){
+    var w = $('sp-tab'); w.textContent = '';
+    if (!$('sp-site').value) { w.appendChild(el('div', { cls: 'err', text: 'Choisissez d\'abord le restaurant : la liste de ses agents et de leurs horaires apparaîtra ici.' })); return; }
+    if (!$('sp-du').value) { w.appendChild(el('div', { cls: 'muted', text: 'Indiquez la date pour voir les agents prévus ce jour-là.' })); return; }
+    var L = spCreneaux();
+    if (!L.length) { w.appendChild(el('div', { cls: 'muted', text: 'Aucun agent prévu sur ce restaurant à cette date.' })); return; }
+    w.appendChild(el('div', { cls: 'sp-r hd' }, [el('div', { text: 'Agent' }), el('div', { text: 'Horaire habituel' }), el('div', { text: 'Ce jour-là' }), el('div', { text: 'Début' }), el('div', { text: 'Fin' })]));
+    L.forEach(function(c){
+      var key = c.agentId + '|' + c.debut, e = spLigne[key] || (spLigne[key] = { choix: '', debut: c.debut, fin: c.fin });
+      var sel = el('select', { 'aria-label': 'Ce jour-là pour ' + nomAgent(c.agentId) });
+      [['', 'Inchangé'], ['Horaires modifiés', 'Nouveaux horaires'], ['Fermé', 'Pas de prestation']].forEach(function(o){ sel.appendChild(el('option', { value: o[0], text: o[1] })); });
+      sel.value = e.choix;
+      var deb = el('input', { type: 'time', value: e.debut || '', 'aria-label': 'Nouvelle heure de début' }), fin = el('input', { type: 'time', value: e.fin || '', 'aria-label': 'Nouvelle heure de fin' });
+      var maj = function(){ deb.disabled = fin.disabled = e.choix !== 'Horaires modifiés'; };
+      sel.addEventListener('change', function(){ e.choix = sel.value; maj(); });
+      deb.addEventListener('input', function(){ e.debut = deb.value; }); fin.addEventListener('input', function(){ e.fin = fin.value; });
+      maj();
+      w.appendChild(el('div', { cls: 'sp-r' }, [el('b', { text: nomAgent(c.agentId) }), el('span', { cls: 'muted', text: hTxt(c) }), sel, deb, fin]));
+    });
+  }
   function spForm(){
-    var hm = $('sp-type').value !== 'Fermé';
+    var t = $('sp-type').value, hm = t === 'Horaires modifiés', pa = t === 'Par agent';
     [].forEach.call(document.querySelectorAll('#t-spec .sp-h'), function(e){ e.classList.toggle('hidden', !hm); });
-    var du = $('sp-du').value, au = $('sp-au').value || du, site = $('sp-site').value, agent = $('sp-agent').value, n = 0, vu = {};
+    [].forEach.call(document.querySelectorAll('#t-spec .sp-ag'), function(e){ e.classList.toggle('hidden', pa); });
+    $('sp-tab').classList.toggle('hidden', !pa);
     var w = $('sp-prev'); w.textContent = '';
+    if (pa) { spTable(); return; }
+    var du = $('sp-du').value, au = $('sp-au').value || du, site = $('sp-site').value, agent = $('sp-agent').value, n = 0, vu = {};
     if (!du) return;
     for (var d = new Date(du + 'T12:00'), k = 0; iso(d) <= au && k < 62; d = addDays(d, 1), k++) {
       occ(iso(d)).forEach(function(o){ var c = o.c; if (o.par) return;
         if ((!site || c.siteId === site) && (!agent || c.agentId === agent || c.remplace === agent)) { n++; vu[c.siteId] = 1; } });
     }
-    w.textContent = n ? 'Concerne ' + n + ' créneau' + (n > 1 ? 'x' : '') + ' prévu' + (n > 1 ? 's' : '') + ' sur ' + Object.keys(vu).length + ' restaurant' + (Object.keys(vu).length > 1 ? 's' : '') + (hm ? ' : les agents seront attendus aux nouvelles heures.' : ' : ils seront retirés du planning ces jours-là.') : 'Aucun créneau prévu ce(s) jour(s) pour cette sélection.';
+    var ns = Object.keys(vu).length;
+    w.textContent = n ? 'Concerne ' + n + ' créneau' + (n > 1 ? 'x' : '') + ' prévu' + (n > 1 ? 's' : '') + ' sur ' + ns + ' restaurant' + (ns > 1 ? 's' : '') + (hm ? ' : tous les agents seront attendus aux mêmes nouvelles heures. Si les agents ont des horaires différents, choisissez « Horaires différents selon l\'agent ».' : ' : ils seront retirés du planning ces jours-là.') : 'Aucun créneau prévu ce(s) jour(s) pour cette sélection.';
   }
   function spReset(){
-    spEdit = null; ['sp-du', 'sp-au', 'sp-motif', 'sp-deb', 'sp-fin'].forEach(function(id){ $(id).value = ''; });
+    spEdit = null; spGroupe = null; spLigne = {};
+    ['sp-du', 'sp-au', 'sp-motif', 'sp-deb', 'sp-fin'].forEach(function(id){ $(id).value = ''; });
     $('sp-site').value = ''; $('sp-type').value = 'Fermé'; renderSpec();
     $('sp-agent').value = '';
     $('sp-save').textContent = 'Enregistrer le jour spécial'; $('sp-cancel').classList.add('hidden');
     $('sp-titre').firstChild.textContent = 'Nouveau jour spécial ';
     $('sp-err').classList.add('hidden'); spForm();
   }
-  function spRemplir(x){
-    spEdit = x.id || null;
-    $('sp-du').value = x.du || ''; $('sp-au').value = x.au || x.du || ''; $('sp-motif').value = x.motif || '';
-    $('sp-site').value = x.siteId || ''; renderSpec(); $('sp-agent').value = x.agentId || '';
-    $('sp-type').value = x.type || 'Fermé'; $('sp-deb').value = x.debut || ''; $('sp-fin').value = x.fin || '';
-    $('sp-save').textContent = spEdit ? 'Enregistrer les modifications' : 'Enregistrer le jour spécial';
-    $('sp-cancel').classList.toggle('hidden', !spEdit);
-    $('sp-titre').firstChild.textContent = spEdit ? 'Modifier le jour spécial ' : 'Nouveau jour spécial ';
+  function spRemplir(g){
+    spEdit = g.groupe ? null : (g.id || null); spGroupe = g.groupe || null; spLigne = {};
+    (g.items || []).forEach(function(x){ if (x.orig) spLigne[x.agentId + '|' + x.orig] = { choix: x.type, debut: x.debut || x.orig, fin: x.fin || '' }; });
+    $('sp-du').value = g.du || ''; $('sp-au').value = g.au || g.du || ''; $('sp-motif').value = g.motif || '';
+    $('sp-site').value = g.siteId || ''; renderSpec(); $('sp-agent').value = g.type === 'Par agent' ? '' : (g.agentId || '');
+    $('sp-type').value = g.type || 'Fermé'; $('sp-deb').value = g.debut || ''; $('sp-fin').value = g.fin || '';
+    // les créneaux sans réglage gardent leurs horaires habituels
+    spCreneaux().forEach(function(c){ var k = c.agentId + '|' + c.debut; if (spLigne[k] && !spLigne[k].fin) spLigne[k].fin = c.fin; });
+    var ed = !!(spEdit || spGroupe);
+    $('sp-save').textContent = ed ? 'Enregistrer les modifications' : 'Enregistrer le jour spécial';
+    $('sp-cancel').classList.toggle('hidden', !ed);
+    $('sp-titre').firstChild.textContent = ed ? 'Modifier le jour spécial ' : 'Nouveau jour spécial ';
     spForm(); window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function spListe(){
     var w = $('sp-list'); w.textContent = '';
     var auj = (D && D.aujourdhui) || iso(new Date()), old = $('sp-old').checked;
-    var L = SPLIST.filter(function(x){ return old || (x.au || x.du) >= auj; }).sort(function(a, b){ return a.du.localeCompare(b.du); });
-    $('sp-sub').textContent = '· ' + SPLIST.filter(function(x){ return (x.au || x.du) >= auj; }).length + ' à venir';
+    var G = spGroupes(SPLIST.slice().sort(function(a, b){ return a.du.localeCompare(b.du) || nomAgent(a.agentId).localeCompare(nomAgent(b.agentId), 'fr'); }));
+    var L = G.filter(function(x){ return old || (x.au || x.du) >= auj; });
+    $('sp-sub').textContent = '· ' + G.filter(function(x){ return (x.au || x.du) >= auj; }).length + ' à venir';
     if (!L.length) { w.appendChild(el('div', { cls: 'empty', text: 'Aucun jour spécial programmé. Utilisez le formulaire ou la liste des jours fériés.' })); return; }
     L.forEach(function(x){
       var st = (x.au || x.du) < auj ? badge('Passé', 'b-grey') : x.du <= auj ? badge('Aujourd\'hui', 'b-ok') : badge('À venir', 'b-info');
       var box = el('div', { cls: 'rp-grp' });
+      var detail = x.type === 'Fermé' ? 'restaurant fermé, personne n\'est attendu' : x.type === 'Par agent' ? 'horaires différents selon l\'agent' : 'mêmes nouveaux horaires pour tous : ' + x.debut + '–' + (x.fin || '?');
       box.appendChild(el('div', { cls: 't' }, [el('div', {}, [el('b', { text: (x.motif || 'Jour spécial') + ' · ' + spPeriode(x) }),
-        el('div', { cls: 'muted', style: 'font-size:13px', text: spLabel(x) + ' · ' + (x.type === 'Fermé' ? 'restaurant fermé, personne n\'est attendu' : 'horaires modifiés : ' + x.debut + '–' + (x.fin || '?')) })]), st]));
+        el('div', { cls: 'muted', style: 'font-size:13px', text: spLabel(x) + ' · ' + detail })]), st]));
+      if (x.type === 'Par agent') x.items.forEach(function(it){
+        box.appendChild(el('div', { cls: 'sl' }, [el('span', {}, [el('b', { text: nomAgent(it.agentId) }), ' · habituellement ' + (it.orig || '?') + ' → ',
+          it.type === 'Fermé' ? el('span', { style: 'color:#b91c1c', text: 'pas de prestation' }) : el('b', { text: it.debut + '–' + (it.fin || '?') })])]));
+      });
       box.appendChild(el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px' }, [
         el('button', { cls: 'btn sec sm', text: 'Modifier', onclick: function(){ spRemplir(x); } }),
         el('button', { cls: 'btn sec sm', style: 'color:#b91c1c', text: 'Supprimer', onclick: function(e){
           if (!confirm('Supprimer « ' + (x.motif || 'Jour spécial') + ' » (' + spPeriode(x) + ', ' + spLabel(x) + ') ?\nLe planning habituel s\'appliquera de nouveau ce(s) jour(s).')) return;
           e.target.disabled = true;
-          api('admin_special_suppr', { id: x.id }).then(function(){ toast('Jour spécial supprimé'); if (spEdit === x.id) spReset(); return loadPlanning().then(function(){ load(true); }); })
+          api('admin_special_suppr', x.groupe ? { groupe: x.groupe } : { id: x.id }).then(function(){ toast('Jour spécial supprimé'); if ((x.groupe && spGroupe === x.groupe) || spEdit === x.id) spReset(); return loadPlanning().then(function(){ load(true); }); })
             .catch(function(err){ alert(err.message); e.target.disabled = false; });
         } })]));
       w.appendChild(box);
@@ -1622,26 +1686,40 @@
     var w = $('sp-feries'); w.textContent = '';
     var auj = (D && D.aujourdhui) || iso(new Date()), y = +auj.slice(0, 4), fin = iso(addDays(new Date(auj + 'T12:00'), 365));
     feries(y).concat(feries(y + 1)).filter(function(f){ return f[0] >= auj && f[0] <= fin; }).sort(function(a, b){ return a[0].localeCompare(b[0]); }).forEach(function(f){
-      var deja = SPLIST.filter(function(x){ return spCouvre(x, f[0]); });
+      var deja = spGroupes(SPLIST.filter(function(x){ return spCouvre(x, f[0]); }));
       w.appendChild(el('div', { cls: 'ferie' }, [
         el('div', {}, [el('b', { text: f[1] }), el('span', { cls: 'muted', text: ' · ' + JL[new Date(f[0] + 'T12:00').getDay()] + ' ' + fr(f[0]) }),
-          deja.length ? el('div', { style: 'font-size:12px;color:#166534', text: '✓ ' + deja.map(function(x){ return spLabel(x) + ' : ' + (x.type === 'Fermé' ? 'fermé' : x.debut + '–' + (x.fin || '?')); }).join(' · ') }) : null]),
-        el('button', { cls: 'btn sec sm', text: deja.length ? '+ Autre réglage' : 'Planifier', onclick: function(){ spRemplir({ du: f[0], au: f[0], motif: f[1], type: 'Fermé' }); } })]));
+          deja.length ? el('div', { style: 'font-size:12px;color:#166534', text: '✓ ' + deja.map(function(x){ return spLabel(x) + ' : ' + (x.type === 'Horaires modifiés' ? x.debut + '–' + (x.fin || '?') : spTypeTxt(x)); }).join(' · ') }) : null]),
+        el('button', { cls: 'btn sec sm', text: deja.length ? '+ Autre réglage' : 'Planifier', onclick: function(){ spReset(); spRemplir({ du: f[0], au: f[0], motif: f[1], type: 'Fermé' }); } })]));
     });
   }
-  ['sp-du', 'sp-au', 'sp-type', 'sp-agent'].forEach(function(id){ $(id).addEventListener('change', spForm); });
+  ['sp-au', 'sp-type', 'sp-agent'].forEach(function(id){ $(id).addEventListener('change', spForm); });
   $('sp-du').addEventListener('change', function(){ if (!$('sp-au').value || $('sp-au').value < $('sp-du').value) $('sp-au').value = $('sp-du').value; spForm(); });
   $('sp-site').addEventListener('change', function(){ var a = $('sp-agent').value; renderSpec(); $('sp-agent').value = a; spForm(); });
   $('sp-old').addEventListener('change', spListe);
   $('sp-cancel').addEventListener('click', spReset);
   $('sp-save').addEventListener('click', function(){
-    var er = $('sp-err'), b = this;
+    var er = $('sp-err'), b = this, t = $('sp-type').value;
     var x = { id: spEdit || '', du: $('sp-du').value, au: $('sp-au').value || $('sp-du').value, siteId: $('sp-site').value, agentId: $('sp-agent').value,
-      type: $('sp-type').value, debut: $('sp-deb').value, fin: $('sp-fin').value, motif: $('sp-motif').value.trim() };
-    var msg = !x.du ? 'Indiquez la date.' : x.au < x.du ? 'La date de fin est avant la date de début.' : x.type !== 'Fermé' && (!x.debut || !x.fin) ? 'Indiquez les nouveaux horaires (début et fin).' : '';
+      type: t, debut: $('sp-deb').value, fin: $('sp-fin').value, motif: $('sp-motif').value.trim() };
+    var items = [];
+    if (t === 'Par agent') spCreneaux().forEach(function(c){ var e = spLigne[c.agentId + '|' + c.debut]; if (e && e.choix) items.push({ agentId: c.agentId, orig: c.debut, type: e.choix, debut: e.debut, fin: e.fin }); });
+    var msg = !x.du ? 'Indiquez la date.' : x.au < x.du ? 'La date de fin est avant la date de début.'
+      : t === 'Horaires modifiés' && (!x.debut || !x.fin) ? 'Indiquez les nouveaux horaires (début et fin).'
+      : t === 'Par agent' && !x.siteId ? 'Choisissez le restaurant.'
+      : t === 'Par agent' && !items.length ? 'Choisissez « Nouveaux horaires » ou « Pas de prestation » pour au moins un agent.'
+      : t === 'Par agent' && items.some(function(i){ return i.type !== 'Fermé' && (!i.debut || !i.fin); }) ? 'Indiquez les nouveaux horaires de chaque agent modifié.' : '';
     if (msg) { er.textContent = msg; er.classList.remove('hidden'); return; }
     er.classList.add('hidden'); b.disabled = true;
-    api('admin_special', { special: x }).then(function(){ toast(spEdit ? 'Jour spécial modifié' : 'Jour spécial enregistré'); spReset(); return loadPlanning().then(function(){ load(true); }); })
+    var modif = !!(spEdit || spGroupe), p;
+    if (t === 'Par agent') {
+      // une règle simple transformée en réglage par agent : on remplace l'ancienne
+      p = (spEdit ? api('admin_special_suppr', { id: spEdit }) : Promise.resolve()).then(function(){
+        return api('admin_special_lot', { groupe: spGroupe || '', du: x.du, au: x.au, siteId: x.siteId, motif: x.motif, items: items }); });
+    } else {
+      p = (spGroupe ? api('admin_special_suppr', { groupe: spGroupe }).then(function(){ x.id = ''; }) : Promise.resolve()).then(function(){ return api('admin_special', { special: x }); });
+    }
+    p.then(function(){ toast(modif ? 'Jour spécial modifié' : 'Jour spécial enregistré'); spReset(); return loadPlanning().then(function(){ load(true); }); })
       .catch(function(e){ er.textContent = e.message; er.classList.remove('hidden'); })
       .then(function(){ b.disabled = false; });
   });
