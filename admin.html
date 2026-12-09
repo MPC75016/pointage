@@ -135,6 +135,9 @@
   #r-old{width:auto;min-height:0;margin:0}
   #t-remp .row-flex label{white-space:nowrap}
   @media (max-width:760px){.rp-g{grid-template-columns:1fr}.rp-c{grid-template-columns:28px 1fr 90px 90px}}
+  .ssearch{width:100%;padding:6px 10px;border:1px solid #cfd9e3;border-top:0;border-radius:0 0 8px 8px;font:13px inherit;font-family:inherit;background:#f7fafc;margin:0;display:block;min-height:0}
+  select:has(+ .ssearch){border-bottom-left-radius:0!important;border-bottom-right-radius:0!important}
+  .filters{align-items:start!important}
   /* Filtres de colonnes */
   table.resp thead tr.frow th{padding:4px 6px 8px;border-bottom:2px solid var(--line)}
   table.resp thead tr.frow input{width:100%;min-width:60px;padding:6px 8px;border:1px solid #cfd9e3;border-radius:8px;font:13px inherit;font-family:inherit;text-transform:none;letter-spacing:0;color:var(--ink);background:#fff}
@@ -1482,6 +1485,26 @@
       .then(function(){ toast('Remplacement supprimé'); return loadPlanning().then(function(){ load(true); }); })
       .catch(function(e){ alert(e.message); }).then(function(){ b.disabled = false; });
   }
+
+  // ---------- Barre de recherche au-dessus des listes (restaurants, agents…)
+  function rechercheSelect(sel){
+    if (!sel || sel._rs) return; sel._rs = true;
+    var inp = el('input', { type: 'search', cls: 'ssearch', placeholder: '🔍 Rechercher…', autocomplete: 'off', 'aria-label': 'Rechercher dans la liste' });
+    sel.parentNode.insertBefore(inp, sel.nextSibling);
+    var snap = function(){ sel._all = [].map.call(sel.options, function(o){ return { v: o.value, t: o.textContent }; }); };
+    snap();
+    new MutationObserver(function(){ if (sel._filtrage) { sel._filtrage = false; return; } snap(); inp.value = ''; }).observe(sel, { childList: true });
+    inp.addEventListener('input', function(){
+      var q = norm(inp.value).trim().split(/\s+/).filter(Boolean), cur = sel.value;
+      var L = sel._all.filter(function(o){ if (o.v === '' || o.v === cur) return true; var t = norm(o.t); return q.every(function(m){ return t.indexOf(m) !== -1; }); });
+      sel._filtrage = true; sel.textContent = '';
+      L.forEach(function(o){ sel.appendChild(el('option', { value: o.v, text: o.t })); });
+      sel.value = cur;
+      var vrais = L.filter(function(o){ var t = norm(o.t); return o.v !== '' && q.every(function(m){ return t.indexOf(m) !== -1; }); });
+      if (vrais.length === 1 && q.length && cur !== vrais[0].v) { sel.value = vrais[0].v; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    });
+  }
+  ['f-site', 'f-agent', 'pl-sel', 'f-agent2', 'f-site2', 'f-remp', 'r-site', 'r-tit', 'r-rem', 'rp-sel'].forEach(function(id){ rechercheSelect($(id)); });
 
   initFiltres();
   // ---------- Navigation
