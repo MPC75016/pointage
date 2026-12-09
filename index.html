@@ -187,14 +187,19 @@
     if (!API || API.indexOf('COLLER_ICI') !== -1) return fail('Configuration incomplète', 'L\'adresse du serveur n\'est pas encore renseignée dans config.js.');
     if (!S || !K) return fail('QR code incomplet', 'Scannez le QR code affiché sur votre lieu de travail.');
     startGps(); renderGps();
-    api('site').then(function(r){
-      setAll('site-nom', r.site.nom);
-      setAll('site-client', r.site.client || '');
-      document.title = 'Pointage — ' + r.site.nom;
-      var saved = LS.get('mp_code');
-      if (saved) { code = saved; identify(true); }
-      else { show('code'); }
-    }).catch(function(e){ fail('Site introuvable', e.message); });
+    // Affiche tout de suite le nom du site déjà connu, et lance les deux vérifications en même temps
+    var siteMem = null; try { siteMem = JSON.parse(LS.get('mp_site_' + S) || 'null'); } catch(e){}
+    var afficheSite = function(st){ setAll('site-nom', st.nom); setAll('site-client', st.client || ''); document.title = 'Pointage — ' + st.nom; };
+    if (siteMem) afficheSite(siteMem);
+    var saved = LS.get('mp_code');
+    var pSite = api('site').then(function(r){ afficheSite(r.site); LS.set('mp_site_' + S, JSON.stringify({ nom: r.site.nom, client: r.site.client || '' })); return r; });
+    if (saved) {
+      code = saved; show('load');
+      pSite.catch(function(e){ LS.del('mp_site_' + S); fail('Site introuvable', e.message); });
+      identify(true);
+    } else {
+      pSite.then(function(){ show('code'); }).catch(function(e){ LS.del('mp_site_' + S); fail('Site introuvable', e.message); });
+    }
   }
 
   function identify(auto){
@@ -207,7 +212,8 @@
       if ($('remember').checked || auto) LS.set('mp_code', code); else LS.del('mp_code');
       renderAct();
     }).catch(function(e){
-      if (auto) { LS.del('mp_code'); code = null; }
+      if (auto && /^Code/.test(e.message)) { LS.del('mp_code'); code = null; }
+      if (auto && /QR code/.test(e.message)) return; // l'écran « Site introuvable » s'affiche déjà
       show('code');
       inlineErr('code-err', e.message);
     }).then(function(){ b.disabled = false; b.textContent = 'Continuer'; });

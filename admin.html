@@ -613,10 +613,15 @@
     [].forEach.call(document.querySelectorAll('#periods .chip'), function(c){ c.classList.toggle('on', c.getAttribute('data-p') === p); });
   }
 
+  // Mémoire locale : affiche tout de suite les dernières données, puis les met à jour
+  function garde(){ try { return !!localStorage.getItem('mp_admin'); } catch(e){ return false; } }
+  function cacheSet(k, v){ try { store.set(k, JSON.stringify({ t: Date.now(), v: v }), garde()); } catch(e){} }
+  function cacheGet(k, maxH){ try { var x = JSON.parse(store.get(k) || 'null'); return x && Date.now() - x.t < (maxH || 12) * 3600000 ? x.v : null; } catch(e){ return null; } }
   function load(silent){
     if (!silent) $('loading').classList.remove('hidden');
     return api('admin', { du: $('f-du').value, au: $('f-au').value }).then(function(r){
       nettoyer(r); D = r; showErr('');
+      cacheSet('mp_cache_admin', r);
       $('a-sheet').href = r.feuille;
       $('h-sub').textContent = 'Mis à jour à ' + r.maintenant;
       fillSelects();
@@ -923,9 +928,9 @@
   }
   function concerne(c){ return plMode === 'site' ? c.siteId === plSel : (c.agentId === plSel || c.remplace === plSel); }
 
-  function loadPlanning(){
-    $('loading').classList.remove('hidden');
-    return api('admin_planning').then(function(r){ PL = r.creneaux; SPLIST = r.speciaux || []; renderPlanning(); if (tab === 'remp') renderRemp(); if (tab === 'spec') renderSpec(); })
+  function loadPlanning(silent){
+    if (!silent) $('loading').classList.remove('hidden');
+    return api('admin_planning').then(function(r){ PL = r.creneaux; SPLIST = r.speciaux || []; cacheSet('mp_cache_pl', { creneaux: r.creneaux, speciaux: r.speciaux || [] }); if (!D) return; renderPlanning(); if (tab === 'remp') renderRemp(); if (tab === 'spec') renderSpec(); })
       .catch(function(e){ showErr(e.message); })
       .then(function(){ $('loading').classList.add('hidden'); });
   }
@@ -1799,12 +1804,18 @@
   function start(){
     $('v-login').classList.add('hidden'); $('v-app').classList.remove('hidden');
     setPeriod('week');
-    load();
+    var c = cacheGet('mp_cache_admin'), cp = cacheGet('mp_cache_pl');
+    if (cp) { PL = cp.creneaux; SPLIST = cp.speciaux || []; }
+    if (c && c.du === $('f-du').value && c.au === $('f-au').value) {
+      D = c; fillSelects(); render();
+      $('h-sub').textContent = 'Données de ' + c.maintenant + ' · mise à jour…';
+      load(true).then(function(){ loadPlanning(true); });
+    } else load().then(function(){ loadPlanning(true); });
     clearInterval(timer);
     timer = setInterval(function(){ if (tab === 'today' && !document.hidden) load(true); }, 60000);
   }
   function logout(msg){
-    store.del('mp_admin'); pwd = null; clearInterval(timer);
+    store.del('mp_admin'); store.del('mp_cache_admin'); store.del('mp_cache_pl'); pwd = null; clearInterval(timer);
     $('v-app').classList.add('hidden'); $('v-login').classList.remove('hidden');
     var e = $('login-err'); e.textContent = msg || ''; e.classList.toggle('hidden', !msg);
   }
