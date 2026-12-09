@@ -123,9 +123,16 @@
     .rule{flex-direction:column}
     .rule .a{justify-content:flex-start}
   }
+  /* Filtres de colonnes */
+  table.resp thead tr.frow th{padding:4px 6px 8px;border-bottom:2px solid var(--line)}
+  table.resp thead tr.frow input{width:100%;min-width:60px;padding:6px 8px;border:1px solid #cfd9e3;border-radius:8px;font:13px inherit;font-family:inherit;text-transform:none;letter-spacing:0;color:var(--ink);background:#fff}
+  table.resp thead tr:first-child th{border-bottom:0}
+  .fmob{display:none;width:100%;padding:10px 12px;border:1px solid #cfd9e3;border-radius:10px;font:15px inherit;font-family:inherit;margin-bottom:10px}
+  .finfo{font-size:13px;margin-top:6px}
   /* Mobile : tableaux en cartes */
   @media (max-width:760px){
     table.resp thead{display:none}
+    .fmob{display:block}
     table.resp, table.resp tbody, table.resp tr, table.resp td{display:block;width:100%}
     table.resp tr{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:10px;background:#fff}
     table.resp td{border:0;padding:4px 0;display:flex;justify-content:space-between;gap:10px;text-align:right}
@@ -440,8 +447,47 @@
   }
   function fill(tableId, rows, emptyTxt, cols){
     var tb = $(tableId).querySelector('tbody'); tb.textContent = '';
-    if (!rows.length) { tb.appendChild(el('tr', null, [el('td', { cls: 'empty', colspan: String(cols || 6), text: emptyTxt })])); return; }
+    if (!rows.length) { tb.appendChild(el('tr', null, [el('td', { cls: 'empty', colspan: String(cols || 6), text: emptyTxt })])); appliquerFiltre(tableId); return; }
     rows.forEach(function(r){ tb.appendChild(r); });
+    appliquerFiltre(tableId);
+  }
+  // ---------- Filtres par colonne (tous les tableaux)
+  var TF = {};
+  function initFiltres(){
+    [].forEach.call(document.querySelectorAll('table.resp'), function(t){
+      var id = t.id; if (!id || TF[id] || !t.tHead) return;
+      var f = TF[id] = { c: {}, q: '' };
+      var tr = el('tr', { cls: 'frow' });
+      [].forEach.call(t.tHead.rows[0].cells, function(th, i){
+        var inp = el('input', { type: 'search', placeholder: 'Filtrer…', 'aria-label': 'Filtrer la colonne ' + th.textContent, autocomplete: 'off' });
+        inp.addEventListener('input', function(){ f.c[i] = norm(inp.value).trim(); appliquerFiltre(id); });
+        tr.appendChild(el('th', null, [inp]));
+      });
+      t.tHead.appendChild(tr);
+      var m = el('input', { type: 'search', cls: 'fmob', placeholder: '🔍 Rechercher dans ce tableau…', autocomplete: 'off' });
+      m.addEventListener('input', function(){ f.q = norm(m.value).trim(); appliquerFiltre(id); });
+      t.parentNode.insertBefore(m, t);
+      f.info = el('div', { cls: 'finfo muted' }); t.parentNode.insertBefore(f.info, t.nextSibling);
+    });
+  }
+  function appliquerFiltre(id){
+    var f = TF[id], t = $(id); if (!f || !t) return;
+    var n = 0, tot = 0, cols = Object.keys(f.c).filter(function(i){ return f.c[i]; });
+    [].forEach.call(t.tBodies[0].rows, function(tr){
+      if (tr.querySelector('td.empty')) return;
+      tot++;
+      var ok = cols.every(function(i){ var c = tr.cells[i], txt = norm(c ? c.textContent : ''); return f.c[i].split(/\s+/).every(function(m){ return txt.indexOf(m) !== -1; }); });
+      if (ok && f.q) { var all = norm(tr.textContent); ok = f.q.split(/\s+/).every(function(m){ return all.indexOf(m) !== -1; }); }
+      tr.style.display = ok ? '' : 'none'; if (ok) n++;
+    });
+    f.info.textContent = (cols.length || f.q) ? n + ' ligne' + (n > 1 ? 's' : '') + ' affichée' + (n > 1 ? 's' : '') + ' sur ' + tot : '';
+  }
+  // Heures prévues mal lues par Google Sheets (« Sat Dec 30 1899 07:00:00 GMT… ») → « 07:00 »
+  function fixT(v){ return String(v == null ? '' : v).replace(/[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} 1899 (\d{2}):(\d{2}):\d{2} GMT[+-]\d{4}( \([^)]*\))?/g, '$1:$2'); }
+  function nettoyer(r){
+    (r.vacations || []).concat(r.enPoste || []).forEach(function(v){ v.prevuDebut = fixT(v.prevuDebut); v.prevuFin = fixT(v.prevuFin); });
+    (r.alertes || []).forEach(function(a){ a.prevu = fixT(a.prevu); a.detail = fixT(a.detail); });
+    (r.prevus || []).forEach(function(p){ p.debut = fixT(p.debut); p.fin = fixT(p.fin); });
   }
   function dur(m){ if (m == null || m === '') return ''; m = Math.max(0, Math.round(+m)); return Math.floor(m/60) + 'h' + ('0'+(m%60)).slice(-2); }
   function iso(d){ return d.getFullYear() + '-' + ('0'+(d.getMonth()+1)).slice(-2) + '-' + ('0'+d.getDate()).slice(-2); }
@@ -484,7 +530,7 @@
   function load(silent){
     if (!silent) $('loading').classList.remove('hidden');
     return api('admin', { du: $('f-du').value, au: $('f-au').value }).then(function(r){
-      D = r; showErr('');
+      nettoyer(r); D = r; showErr('');
       $('a-sheet').href = r.feuille;
       $('h-sub').textContent = 'Mis à jour à ' + r.maintenant;
       fillSelects();
@@ -1277,6 +1323,7 @@
       .then(function(){ b.disabled = false; });
   });
 
+  initFiltres();
   // ---------- Navigation
   function setTab(t){
     tab = t;
