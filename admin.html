@@ -27,6 +27,7 @@
   .tabs::-webkit-scrollbar{display:none}
   .tab{background:none;border:0;color:#a9c3d8;padding:11px 14px;font-size:15px;font-weight:600;border-bottom:3px solid transparent;cursor:pointer;font-family:inherit;white-space:nowrap}
   .tab.on{color:#fff;border-bottom-color:#7cc4f5}
+  @media (min-width:761px){.tabs{flex-wrap:wrap;overflow:visible;gap:0 2px}.tab{padding:10px 11px;font-size:14px}}
   .tab .n{display:inline-block;min-width:20px;padding:1px 6px;border-radius:999px;background:#c2410c;color:#fff;font-size:12px;margin-left:4px}
   main{max-width:1150px;margin:0 auto;padding:14px 14px 50px}
   .card{background:var(--card);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 1px 6px rgba(13,43,69,.07)}
@@ -1748,6 +1749,7 @@
   // ---------- Navigation
   function setTab(t){
     tab = t;
+    var bt = document.querySelector('.tab[data-t="' + t + '"]'); if (bt && bt.scrollIntoView) bt.scrollIntoView({ block: 'nearest', inline: 'center' });
     [].forEach.call(document.querySelectorAll('.tab'), function(b){ b.classList.toggle('on', b.getAttribute('data-t') === t); });
     if (t === 'actifs') renderActifs();
     if (t === 'sup') renderSup();
