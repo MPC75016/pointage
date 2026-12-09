@@ -1604,7 +1604,19 @@
     if (!$('sp-site').value) { w.appendChild(el('div', { cls: 'err', text: 'Choisissez d\'abord le restaurant : la liste de ses agents et de leurs horaires apparaîtra ici.' })); return; }
     if (!$('sp-du').value) { w.appendChild(el('div', { cls: 'muted', text: 'Indiquez la date pour voir les agents prévus ce jour-là.' })); return; }
     var L = spCreneaux();
-    if (!L.length) { w.appendChild(el('div', { cls: 'muted', text: 'Aucun agent prévu sur ce restaurant à cette date.' })); return; }
+    if (!L.length) {
+      var site = $('sp-site').value, du = $('sp-du').value, au = $('sp-au').value || du;
+      var tous = PL.filter(function(c){ return c.siteId === site; }), actifs = tous.filter(function(c){ return c.actif; });
+      var sansH = [], jours = {};
+      for (var d = new Date(du + 'T12:00'), k = 0; iso(d) <= au && k < 62; d = addDays(d, 1), k++) occ(iso(d)).forEach(function(o){ if (o.c.siteId === site && !o.c.debut) sansH.push(o.c); });
+      actifs.forEach(function(c){ jours[c.type === 'Ponctuel' ? 'ponctuel le ' + fr(c.date || '') : joursTxt(c)] = 1; });
+      var q = du === au ? 'le ' + JL[new Date(du + 'T12:00').getDay()].toLowerCase() + ' ' + fr(du) : 'du ' + fr(du) + ' au ' + fr(au);
+      var msg = !tous.length ? nomSite(site) + ' n\'a aucun créneau dans le Planning : ajoutez d\'abord ses agents dans l\'onglet « Planning » (+ Ajouter un créneau).'
+        : !actifs.length ? 'Les créneaux de ' + nomSite(site) + ' sont tous arrêtés dans le Planning.'
+        : sansH.length ? 'Les agents de ' + nomSite(site) + ' prévus ' + q + ' n\'ont pas d\'horaire dans le Planning (« à préciser ») : renseignez leurs heures dans l\'onglet « Planning », ou utilisez « Restaurant fermé » / « Mêmes nouveaux horaires pour tous ».'
+        : 'Aucun agent de ' + nomSite(site) + ' n\'est prévu ' + q + '. Jours prévus au Planning : ' + Object.keys(jours).join(' · ') + '.';
+      w.appendChild(el('div', { cls: 'err', text: msg })); return;
+    }
     var coches = [];
     var bc = el('select', { 'aria-label': 'Réglage pour les agents cochés' });
     [['Horaires modifiés', 'Nouveaux horaires'], ['Fermé', 'Pas de prestation'], ['', 'Inchangé']].forEach(function(o){ bc.appendChild(el('option', { value: o[0], text: o[1] })); });
