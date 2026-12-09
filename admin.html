@@ -123,6 +123,18 @@
     .rule{flex-direction:column}
     .rule .a{justify-content:flex-start}
   }
+  .rp-g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px}
+  .rp-g label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+  .rp-g select,.rp-g input{width:100%;padding:10px;border:1px solid #cfd9e3;border-radius:10px;font:inherit;background:#fff}
+  .rp-c{display:grid;grid-template-columns:28px minmax(0,1fr) 110px 110px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+  .rp-c input[type=time]{padding:6px;border:1px solid #cfd9e3;border-radius:8px;font:inherit;width:100%}
+  .rp-grp{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+  .rp-grp .t{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+  .rp-grp .sl{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 0;border-top:1px dashed var(--line);font-size:14px}
+  #t-remp .rp-grp input[type=date]{width:auto;display:inline-block;min-height:0}
+  #r-old{width:auto;min-height:0;margin:0}
+  #t-remp .row-flex label{white-space:nowrap}
+  @media (max-width:760px){.rp-g{grid-template-columns:1fr}.rp-c{grid-template-columns:28px 1fr 90px 90px}}
   /* Filtres de colonnes */
   table.resp thead tr.frow th{padding:4px 6px 8px;border-bottom:2px solid var(--line)}
   table.resp thead tr.frow input{width:100%;min-width:60px;padding:6px 8px;border:1px solid #cfd9e3;border-radius:8px;font:13px inherit;font-family:inherit;text-transform:none;letter-spacing:0;color:var(--ink);background:#fff}
@@ -176,6 +188,7 @@
       <button class="tab on" data-t="today">Aujourd'hui</button>
       <button class="tab" data-t="hist">Historique</button>
       <button class="tab" data-t="alerts">Alertes <span class="n hidden" id="n-alerts"></span></button>
+      <button class="tab" data-t="remp">Remplacements</button>
       <button class="tab" data-t="planning">Planning</button>
       <button class="tab" data-t="rapport">Prévu / Réalisé</button>
       <button class="tab" data-t="sites">Sites &amp; QR codes</button>
@@ -322,6 +335,30 @@
       </div>
       <div id="sup-err" class="err hidden" style="margin-bottom:12px"></div>
       <div id="sup-list"></div>
+    </section>
+
+    <!-- Remplacements / congés -->
+    <section id="t-remp" class="hidden">
+      <div class="card">
+        <h2>Nouveau remplacement <span class="sub">congés, maladie, formation…</span></h2>
+        <p class="muted" style="margin:0 0 12px;font-size:14px">Choisissez le restaurant et l'agent absent : son planning habituel sur ce site est repris pour le remplaçant pendant la période. Vous pouvez ajuster les horaires avant d'enregistrer, puis modifier chaque créneau ensuite.</p>
+        <div class="rp-g">
+          <div><label for="r-site">Restaurant</label><select id="r-site"></select></div>
+          <div><label for="r-tit">Agent absent (titulaire)</label><select id="r-tit"></select></div>
+          <div><label for="r-du">Du</label><input type="date" id="r-du"></div>
+          <div><label for="r-au">Au (inclus)</label><input type="date" id="r-au"></div>
+          <div><label for="r-motif">Motif</label><select id="r-motif"><option>Congés</option><option>Maladie / arrêt</option><option>Formation</option><option>Absence</option><option>Autre</option></select></div>
+          <div><label for="r-rem">Remplaçant</label><select id="r-rem"></select></div>
+        </div>
+        <div id="r-prev" style="margin-top:14px"></div>
+        <div id="r-err" class="err hidden" style="margin-top:10px"></div>
+        <div style="margin-top:12px"><button class="btn pri" id="r-save">Créer le remplacement</button></div>
+      </div>
+      <div class="card">
+        <div class="row-flex"><h2>Remplacements <span class="sub" id="r-sub"></span></h2>
+          <label style="font-size:14px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="r-old"> Afficher les remplacements terminés</label></div>
+        <div id="r-list"></div>
+      </div>
     </section>
 
     <!-- Planning -->
@@ -838,7 +875,7 @@
 
   function loadPlanning(){
     $('loading').classList.remove('hidden');
-    return api('admin_planning').then(function(r){ PL = r.creneaux; renderPlanning(); })
+    return api('admin_planning').then(function(r){ PL = r.creneaux; renderPlanning(); if (tab === 'remp') renderRemp(); })
       .catch(function(e){ showErr(e.message); })
       .then(function(){ $('loading').classList.add('hidden'); });
   }
@@ -1323,6 +1360,129 @@
       .then(function(){ b.disabled = false; });
   });
 
+
+  // ---------- Remplacements / congés
+  var rpEdit = {};
+  function opts(sel, list, vide){ var s = $(sel), cur = s.value; s.textContent = ''; s.appendChild(el('option', { value: '', text: vide })); list.forEach(function(o){ s.appendChild(el('option', { value: o[0], text: o[1] })); }); if ([].some.call(s.options, function(o){ return o.value === cur; })) s.value = cur; }
+  function maxD(a, b){ return !a ? b : !b ? a : (a > b ? a : b); }
+  function minD(a, b){ return !a ? b : !b ? a : (a < b ? a : b); }
+  function creneauxTitulaire(){
+    var site = $('r-site').value, tit = $('r-tit').value, du = $('r-du').value, au = $('r-au').value;
+    if (!site || !tit) return [];
+    return PL.filter(function(c){
+      if (!c.actif || c.remplace || c.agentId !== tit || c.siteId !== site) return false;
+      if (!du || !au) return true;
+      if (c.type === 'Ponctuel') { var d = c.date || c.du; return d >= du && d <= au; }
+      return maxD(du, c.du) <= minD(au, c.au);
+    });
+  }
+  function renderRemp(){
+    if (!PL || !D) return;
+    var sitesAvec = {}; PL.forEach(function(c){ if (c.actif && !c.remplace) sitesAvec[c.siteId] = 1; });
+    opts('r-site', D.sites.filter(function(x){ return sitesAvec[x.id]; }).map(function(x){ return [x.id, x.nom]; }).sort(function(a, b){ return a[1].localeCompare(b[1], 'fr'); }), 'Choisir le restaurant…');
+    var site = $('r-site').value, tits = {};
+    PL.forEach(function(c){ if (c.actif && !c.remplace && c.siteId === site) tits[c.agentId] = 1; });
+    opts('r-tit', Object.keys(tits).map(function(id){ return [id, nomAgent(id)]; }).sort(function(a, b){ return a[1].localeCompare(b[1], 'fr'); }), site ? 'Choisir l\'agent absent…' : 'Choisissez d\'abord le restaurant');
+    opts('r-rem', D.agents.filter(function(a){ return a.id !== $('r-tit').value; }).map(function(a){ return [a.id, a.nom]; }).sort(function(a, b){ return a[1].localeCompare(b[1], 'fr'); }), 'Choisir le remplaçant…');
+    renderRempPrev(); renderRempList();
+  }
+  function renderRempPrev(){
+    var w = $('r-prev'); w.textContent = '';
+    var L = creneauxTitulaire();
+    if (!$('r-site').value || !$('r-tit').value) return;
+    if (!L.length) { w.appendChild(el('div', { cls: 'muted', text: 'Aucun créneau de cet agent sur ce restaurant pendant cette période.' })); return; }
+    w.appendChild(el('div', { style: 'font-weight:600;margin-bottom:4px', text: 'Planning repris pour le remplaçant (' + L.length + ' créneau' + (L.length > 1 ? 'x' : '') + ')' }));
+    L.forEach(function(c){
+      var e = rpEdit[c.id] || (rpEdit[c.id] = { on: true, debut: c.debut, fin: c.fin });
+      var cb = el('input', { type: 'checkbox', 'aria-label': 'Reprendre ce créneau' }); cb.checked = e.on; cb.addEventListener('change', function(){ e.on = cb.checked; });
+      var d = el('input', { type: 'time', value: e.debut || '', 'aria-label': 'Début' }); d.addEventListener('change', function(){ e.debut = d.value; });
+      var f = el('input', { type: 'time', value: e.fin || '', 'aria-label': 'Fin' }); f.addEventListener('change', function(){ e.fin = f.value; });
+      w.appendChild(el('div', { cls: 'rp-c' }, [cb, el('div', {}, [el('b', { text: joursTxt(c) }), el('div', { cls: 'muted', style: 'font-size:12px', text: hTxt(c) + (c.remarque ? ' · ' + c.remarque : '') })]), d, f]));
+    });
+    var rem = $('r-rem').value, du = $('r-du').value, au = $('r-au').value;
+    if (rem && du && au) {
+      var autres = PL.filter(function(c){ return c.actif && c.agentId === rem && c.siteId !== $('r-site').value && maxD(du, c.du) <= minD(au, c.au); });
+      if (autres.length) w.appendChild(el('div', { cls: 'hint', style: 'color:#a16207;margin-top:8px', text: '⚠️ ' + nomAgent(rem) + ' travaille déjà sur ' + autres.map(function(c){ return nomSite(c.siteId) + ' (' + joursTxt(c) + ', ' + hTxt(c) + ')'; }).filter(function(x, i, a){ return a.indexOf(x) === i; }).join(' ; ') + ' pendant cette période : vérifiez que les horaires ne se chevauchent pas.' }));
+    }
+  }
+  ['r-site', 'r-tit'].forEach(function(id){ $(id).addEventListener('change', function(){ rpEdit = {}; renderRemp(); }); });
+  ['r-du', 'r-au', 'r-rem'].forEach(function(id){ $(id).addEventListener('change', renderRempPrev); });
+  function rErr(m){ $('r-err').textContent = m || ''; $('r-err').classList.toggle('hidden', !m); }
+  $('r-save').addEventListener('click', function(){
+    var site = $('r-site').value, tit = $('r-tit').value, du = $('r-du').value, au = $('r-au').value, rem = $('r-rem').value, motif = $('r-motif').value;
+    if (!site || !tit) return rErr('Choisissez le restaurant et l\'agent absent.');
+    if (!du || !au) return rErr('Indiquez les dates du remplacement.');
+    if (au < du) return rErr('La date de fin est avant la date de début.');
+    if (!rem) return rErr('Choisissez le remplaçant.');
+    var L = creneauxTitulaire().filter(function(c){ return (rpEdit[c.id] || { on: true }).on; });
+    if (!L.length) return rErr('Aucun créneau à reprendre.');
+    var deja = PL.filter(function(c){ return c.remplace === tit && c.siteId === site && maxD(du, c.type === 'Ponctuel' ? (c.date || c.du) : c.du) <= minD(au, c.type === 'Ponctuel' ? (c.date || c.du) : c.au); });
+    if (deja.length && !confirm(nomAgent(tit) + ' est déjà remplacé(e) sur ce restaurant pendant une partie de cette période (par ' + deja.map(function(c){ return nomAgent(c.agentId); }).filter(function(x, i, t){ return t.indexOf(x) === i; }).join(', ') + ').\nCréer quand même ce remplacement ?')) return;
+    rErr('');
+    var b = $('r-save'); b.disabled = true;
+    var i = 0;
+    var suivant = function(){
+      if (i >= L.length) return Promise.resolve();
+      var c = L[i++], e = rpEdit[c.id] || {}, ponc = c.type === 'Ponctuel', d0 = ponc ? (c.date || c.du) : maxD(du, c.du), d1 = ponc ? (c.date || c.du) : minD(au, c.au);
+      b.textContent = 'Enregistrement ' + i + '/' + L.length + '…';
+      return api('admin_creneau', { creneau: { id: '', agentId: rem, siteId: site, du: d0, au: d1, jours: ponc ? [] : joursCodes(c.jours),
+        debut: e.debut != null ? e.debut : c.debut, fin: e.fin != null ? e.fin : c.fin, tol: c.tol, actif: true, remplace: tit,
+        remarque: 'Remplacement — ' + motif } }).then(suivant);
+    };
+    suivant().then(function(){
+      toast('Remplacement enregistré'); rpEdit = {}; $('r-tit').value = ''; $('r-rem').value = '';
+      return loadPlanning().then(function(){ load(true); });
+    }).catch(function(e){ rErr(e.message + (i > 1 ? ' (' + (i - 1) + ' créneau(x) déjà enregistré(s) : voir la liste ci-dessous)' : '')); loadPlanning(); })
+      .then(function(){ b.disabled = false; b.textContent = 'Créer le remplacement'; });
+  });
+  function renderRempList(){
+    var w = $('r-list'); w.textContent = '';
+    var auj = D.aujourdhui || iso(new Date()), old = $('r-old').checked, G = {};
+    PL.filter(function(c){ return c.remplace; }).forEach(function(c){
+      var d0 = c.type === 'Ponctuel' ? (c.date || c.du) : c.du, d1 = c.type === 'Ponctuel' ? (c.date || c.du) : c.au;
+      var k = [c.remplace, c.agentId, c.siteId, (c.remarque || '').replace(/^Remplacement — /, '')].join('|');
+      var g = G[k] || (G[k] = { tit: c.remplace, rem: c.agentId, site: c.siteId, motif: /^Remplacement — /.test(c.remarque || '') ? c.remarque.replace(/^Remplacement — /, '') : '', du: d0, au: d1, L: [] });
+      g.du = minD(g.du, d0); g.au = maxD(g.au, d1); g.L.push(c);
+    });
+    var gs = Object.keys(G).map(function(k){ return G[k]; }).filter(function(g){ return old || !g.au || g.au >= auj; }).sort(function(a, b){ return (a.du || '').localeCompare(b.du || ''); });
+    var enCours = gs.filter(function(g){ return (!g.du || g.du <= auj) && (!g.au || g.au >= auj); }).length;
+    $('r-sub').textContent = '· ' + enCours + ' en cours · ' + gs.filter(function(g){ return g.du > auj; }).length + ' à venir';
+    if (!gs.length) { w.appendChild(el('div', { cls: 'empty', text: 'Aucun remplacement en cours ou à venir.' })); return; }
+    gs.forEach(function(g){
+      var st = g.au && g.au < auj ? badge('Terminé', 'b-grey') : g.du && g.du > auj ? badge('À venir', 'b-info') : badge('En cours', 'b-ok');
+      var box = el('div', { cls: 'rp-grp' });
+      box.appendChild(el('div', { cls: 't' }, [el('div', {}, [el('b', { text: nomAgent(g.tit) }), ' remplacé(e) par ', el('b', { text: nomAgent(g.rem) }),
+        el('div', { cls: 'muted', style: 'font-size:13px', text: nomSite(g.site) + ' · ' + (g.du && g.au ? 'du ' + fr(g.du) + ' au ' + fr(g.au) : periodeTxt(g.L[0])) + (g.motif ? ' · ' + g.motif : '') })]), st]));
+      g.L.sort(function(a, b){ return (a.debut || '').localeCompare(b.debut || ''); }).forEach(function(c){
+        box.appendChild(el('div', { cls: 'sl' }, [el('span', { text: joursTxt(c) + ' · ' + hTxt(c) + (c.type !== 'Ponctuel' && c.du && c.au && (c.du !== g.du || c.au !== g.au) ? ' · du ' + fr(c.du) + ' au ' + fr(c.au) : '') }),
+          el('button', { cls: 'btn sec sm', text: 'Modifier', onclick: function(){ openForm(c); } })]));
+      });
+      var dIn = el('input', { type: 'date', value: g.du || '', style: 'padding:6px;border:1px solid #cfd9e3;border-radius:8px;font:inherit' });
+      var aIn = el('input', { type: 'date', value: g.au || '', style: 'padding:6px;border:1px solid #cfd9e3;border-radius:8px;font:inherit' });
+      box.appendChild(el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:14px' }, ['Dates : du', dIn, 'au', aIn,
+        el('button', { cls: 'btn sec sm', text: 'Changer les dates', onclick: function(e){ datesGroupe(g, dIn.value, aIn.value, e.target); } }),
+        el('button', { cls: 'btn sec sm', style: 'color:#b91c1c', text: 'Supprimer ce remplacement', onclick: function(e){ supprGroupe(g, e.target); } })]));
+      w.appendChild(box);
+    });
+  }
+  $('r-old').addEventListener('change', renderRempList);
+  function enChaine(L, f){ var i = 0; var n = function(){ return i < L.length ? f(L[i++]).then(n) : Promise.resolve(); }; return n(); }
+  function datesGroupe(g, du, au, b){
+    if (!du || !au || au < du) return alert('Dates invalides.');
+    b.disabled = true;
+    enChaine(g.L.filter(function(c){ return c.type !== 'Ponctuel'; }), function(c){
+      return api('admin_creneau', { creneau: { id: c.id, agentId: c.agentId, siteId: c.siteId, du: du, au: au, jours: joursCodes(c.jours), debut: c.debut, fin: c.fin, tol: c.tol, actif: c.actif, remplace: c.remplace, remarque: c.remarque } });
+    }).then(function(){ toast('Dates modifiées'); return loadPlanning().then(function(){ load(true); }); })
+      .catch(function(e){ alert(e.message); }).then(function(){ b.disabled = false; });
+  }
+  function supprGroupe(g, b){
+    if (!confirm('Supprimer le remplacement de ' + nomAgent(g.tit) + ' par ' + nomAgent(g.rem) + ' ?\n' + nomAgent(g.tit) + ' redevient prévu(e) sur ses créneaux habituels.')) return;
+    b.disabled = true;
+    enChaine(g.L, function(c){ return api('admin_creneau_suppr', { id: c.id }); })
+      .then(function(){ toast('Remplacement supprimé'); return loadPlanning().then(function(){ load(true); }); })
+      .catch(function(e){ alert(e.message); }).then(function(){ b.disabled = false; });
+  }
+
   initFiltres();
   // ---------- Navigation
   function setTab(t){
@@ -1330,7 +1490,8 @@
     [].forEach.call(document.querySelectorAll('.tab'), function(b){ b.classList.toggle('on', b.getAttribute('data-t') === t); });
     if (t === 'actifs') renderActifs();
     if (t === 'sup') renderSup();
-    ['today','hist','alerts','planning','rapport','sites','actifs','sup'].forEach(function(x){ $('t-' + x).classList.toggle('hidden', x !== t); });
+    if (t === 'remp') { if (!PL) loadPlanning(); else renderRemp(); }
+    ['today','hist','alerts','planning','rapport','sites','actifs','sup','remp'].forEach(function(x){ $('t-' + x).classList.toggle('hidden', x !== t); });
     if (t === 'rapport') rpFillSel();
     if (t === 'planning') { if (!PL) loadPlanning(); else renderPlanning(); }
   }
