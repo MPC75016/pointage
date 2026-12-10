@@ -976,10 +976,16 @@
       var spJ = spDuJour(di);
       if (spJ.length) col.appendChild(el('div', { cls: 'spx', title: 'Jour spécial', text: '★ ' + spJ.map(function(x){ return (x.motif || 'Jour spécial') + ' · ' + spTypeTxt(x); }).join(' / ') }));
       if (!items.length && !avances.length) col.appendChild(el('div', { cls: 'muted', style: 'font-size:12px', text: '—' }));
-      avances.forEach(function(a){ var c = a.c;
-        col.appendChild(el('div', { cls: 'slot hm', onclick: function(){ openForm(c); } }, [el('div', { cls: 'h', text: a.r.debut + '–' + (a.r.fin || '?') }),
-          el('div', { text: plMode === 'site' ? nomAgent(c.agentId) : nomSite(c.siteId) }), el('small', { text: (a.r.motif || 'Jour spécial') + ' : créneau du ' + fr(dn).slice(0, 5) + ' (' + hTxt(c) + ') avancé' })])); });
+      // ordre chronologique : créneaux du jour et créneaux avancés mélangés, « à confirmer » à la fin
+      var tous = items.map(function(o){ return { t: o.c.debut || '99', o: o }; }).concat(avances.map(function(a){ return { t: a.r.debut || '99', a: a }; }))
+        .sort(function(x, y){ return x.t < y.t ? -1 : x.t > y.t ? 1 : 0; });
+      items = [];
+      tous.forEach(function(x){ if (x.o) { items.push(x.o); return; } items.push({ avance: x.a }); });
       items.forEach(function(o){
+        if (o.avance) { var a = o.avance, ca = a.c;
+          col.appendChild(el('div', { cls: 'slot hm', onclick: function(){ openForm(ca); } }, [el('div', { cls: 'h', text: a.r.debut + '–' + (a.r.fin || '?') }),
+            el('div', { text: plMode === 'site' ? nomAgent(ca.agentId) : nomSite(ca.siteId) }), el('small', { text: (a.r.motif || 'Jour spécial') + ' : créneau du ' + fr(dn).slice(0, 5) + ' (' + hTxt(ca) + ') avancé' })]));
+          return; }
         var c = o.c;
         var sx = o.par ? null : spPour(di, c);
         var cls = 'slot' + (c.debut ? '' : ' tbd') + (c.remplace ? ' rep' : '') + (o.par ? ' off' : '') + (sx ? (sx.type === 'Fermé' || sx.type === 'Veille' ? ' fer' : ' hm') : '');
