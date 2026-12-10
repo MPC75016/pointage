@@ -273,6 +273,7 @@
     <section id="t-alerts" class="hidden">
       <div class="card">
         <h2>Alertes <span class="sub" id="alerts-sub"></span></h2>
+        <p class="muted" style="margin:-4px 0 10px;font-size:13px">Seuls les sites cochés dans « Sites actifs » déclenchent des alertes.</p>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px" id="al-f"><button class="chip on" data-alf="">Toutes</button><button class="chip" data-alf="todo">À traiter</button><button class="chip" data-alf="cours">En cours</button><button class="chip" data-alf="ok">Traitées</button></div>
         <table class="resp" id="tb-alerts"><thead><tr><th>Quand</th><th>Type</th><th>Agent</th><th>Site</th><th>Prévu</th><th>Détail</th><th>Superviseur</th><th>Retour</th></tr></thead><tbody></tbody></table>
       </div>
@@ -330,8 +331,8 @@
     <!-- Sites actifs (alertes e-mail) -->
     <section id="t-actifs" class="hidden">
       <div class="card">
-        <h2>Sites actifs : alertes par e-mail</h2>
-        <p class="muted" style="margin:4px 0 10px;font-size:14px">Cochez les sites pour lesquels vous voulez recevoir un e-mail en cas de retard, d'absence ou d'anomalie. Les autres sites continuent d'être suivis ici (onglets Aujourd'hui et Alertes) mais n'envoient pas d'e-mail.</p>
+        <h2>Sites actifs : alertes</h2>
+        <p class="muted" style="margin:4px 0 10px;font-size:14px">Cochez les sites pour lesquels vous voulez être alerté en cas de retard, d'absence ou d'anomalie : alerte dans l'onglet Alertes, e-mail et notification au superviseur du site. Les sites non cochés ne déclenchent aucune alerte ; leurs pointages restent visibles dans Aujourd'hui, Historique et Prévu / Réalisé.</p>
         <div id="ac-regl" style="display:grid;gap:8px;font-size:14px"></div>
       </div>
       <div class="card" style="padding:10px 14px">
@@ -1299,7 +1300,7 @@
       cb.addEventListener('change', function(){ acSet([s], cb.checked); });
       wrap.appendChild(el('label', { cls: 'ac-row' + (s.alertes ? ' on' : '') }, [cb,
         el('div', { style: 'flex:1;min-width:0' }, [el('div', { cls: 'nm', text: s.nom }), el('div', { cls: 'cl', text: [s.client, s.actif ? '' : 'site désactivé'].filter(String).join(' · ') })]),
-        s.alertes ? badge('alertes e-mail', 'b-ok') : null]));
+        s.alertes ? badge('alertes actives', 'b-ok') : null]));
     });
   }
   function acErr(m){ $('ac-err').textContent = m || ''; $('ac-err').classList.toggle('hidden', !m); }
@@ -1314,8 +1315,8 @@
   $('q-actifs').addEventListener('input', renderActifs);
   [].forEach.call(document.querySelectorAll('[data-af]'), function(b){ b.addEventListener('click', function(){ acF = b.getAttribute('data-af'); renderActifs(); }); });
   function acVisibles(){ var q = norm($('q-actifs').value).trim().split(/\s+/).filter(Boolean); return D.sites.filter(function(s){ if (acF === 'on' && !s.alertes) return false; if (acF === 'off' && s.alertes) return false; var t = norm([s.nom, s.client, s.adresse, s.id].join(' ')); return q.every(function(m){ return t.indexOf(m) !== -1; }); }); }
-  $('ac-all').addEventListener('click', function(){ var L = acVisibles().filter(function(s){ return !s.alertes; }); if (L.length && confirm('Activer les alertes e-mail pour ' + L.length + ' site(s) ?')) acSet(L, true); });
-  $('ac-none').addEventListener('click', function(){ var L = acVisibles().filter(function(s){ return s.alertes; }); if (L.length && confirm('Désactiver les alertes e-mail pour ' + L.length + ' site(s) ?')) acSet(L, false); });
+  $('ac-all').addEventListener('click', function(){ var L = acVisibles().filter(function(s){ return !s.alertes; }); if (L.length && confirm('Activer les alertes pour ' + L.length + ' site(s) ?')) acSet(L, true); });
+  $('ac-none').addEventListener('click', function(){ var L = acVisibles().filter(function(s){ return s.alertes; }); if (L.length && confirm('Désactiver les alertes pour ' + L.length + ' site(s) ?')) acSet(L, false); });
 
 
   // ---------- Alertes : filtre de suivi
