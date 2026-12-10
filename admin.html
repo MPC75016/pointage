@@ -418,7 +418,7 @@
       <div class="card">
         <h2 id="sp-titre">Nouveau jour spécial <span class="sub">jours fériés, fermetures, horaires adaptés</span></h2>
         <p class="muted" style="margin:0 0 12px;font-size:14px">« Restaurant fermé » : personne n'est attendu ce jour-là, aucune alerte d'absence n'est envoyée. « Mêmes nouveaux horaires » : tous les agents sont attendus aux mêmes heures. « Horaires différents selon l'agent » : vous réglez chaque agent du restaurant (nouvelles heures ou pas de prestation). Les retards sont calculés sur les nouvelles heures.</p>
-        <p class="muted" style="margin:0 0 12px;font-size:14px"><b>Agents de nuit :</b> un créneau compte pour le jour où il <b>commence</b> (00h–06h le 25 = nuit du 24 au 25). Utilisez les heures pour être précis. Exemple, restaurant fermé à Noël mais nettoyage après le service du 24 : <b>du 25/12 à partir de 06:00 au 26/12 jusqu'à 06:00</b> → la nuit du 24 au 25 est maintenue, celle du 25 au 26 est annulée. <button type="button" class="btn sec sm" id="sp-nuit">Appliquer : de 06:00 le jour J à 06:00 le lendemain</button></p>
+        <p class="muted" style="margin:0 0 12px;font-size:14px"><b>Agents de nuit :</b> pour faire venir un agent la veille au soir au lieu de minuit (ex. nuit du 25 au 26 faite le 25 de 18h à 00h) : choisissez la date du <b>26</b>, « Horaires différents selon l'agent », puis « <b>Avancé la veille</b> » avec 18:00 – 00:00. Sinon, un créneau compte pour le jour où il <b>commence</b> (00h–06h le 25 = nuit du 24 au 25). Utilisez les heures pour être précis. Exemple, restaurant fermé à Noël mais nettoyage après le service du 24 : <b>du 25/12 à partir de 06:00 au 26/12 jusqu'à 06:00</b> → la nuit du 24 au 25 est maintenue, celle du 25 au 26 est annulée. <button type="button" class="btn sec sm" id="sp-nuit">Appliquer : de 06:00 le jour J à 06:00 le lendemain</button></p>
         <div class="rp-g">
           <div><label for="sp-du">Du</label><input type="date" id="sp-du"></div>
           <div><label for="sp-hdu">À partir de (heure, facultatif)</label><input type="time" id="sp-hdu"></div>
@@ -976,15 +976,15 @@
       items.forEach(function(o){
         var c = o.c;
         var sx = o.par ? null : spPour(di, c);
-        var cls = 'slot' + (c.debut ? '' : ' tbd') + (c.remplace ? ' rep' : '') + (o.par ? ' off' : '') + (sx ? (sx.type === 'Fermé' ? ' fer' : ' hm') : '');
+        var cls = 'slot' + (c.debut ? '' : ' tbd') + (c.remplace ? ' rep' : '') + (o.par ? ' off' : '') + (sx ? (sx.type === 'Fermé' || sx.type === 'Veille' ? ' fer' : ' hm') : '');
         var qui = plMode === 'site' ? nomAgent(c.agentId) : nomSite(c.siteId);
         var sub = [];
         if (c.remplace) sub.push('remplace ' + nomAgent(c.remplace));
         if (o.par) sub.push('remplacé(e) par ' + nomAgent(o.par.agentId));
         if (c.type === 'Ponctuel') sub.push('ponctuel');
-        if (sx) sub.push((sx.motif || 'Jour spécial') + (sx.type === 'Fermé' ? ' : pas de prestation' : ' : au lieu de ' + hTxt(c)));
+        if (sx) sub.push((sx.motif || 'Jour spécial') + (sx.type === 'Fermé' ? ' : pas de prestation' : sx.type === 'Veille' ? ' : avancé la veille ' + sx.debut + '–' + (sx.fin || '?') : ' : au lieu de ' + hTxt(c)));
         col.appendChild(el('div', { cls: cls, onclick: function(){ openForm(c); } }, [
-          el('div', { cls: 'h', text: sx && sx.type !== 'Fermé' ? sx.debut + '–' + (sx.fin || c.fin || '?') : hTxt(c) }), el('div', { text: qui }), sub.length ? el('small', { text: sub.join(' · ') }) : null
+          el('div', { cls: 'h', text: sx && sx.type !== 'Fermé' && sx.type !== 'Veille' ? sx.debut + '–' + (sx.fin || c.fin || '?') : hTxt(c) }), el('div', { text: qui }), sub.length ? el('small', { text: sub.join(' · ') }) : null
         ]));
       });
       grid.appendChild(col);
@@ -1635,16 +1635,16 @@
     }
     var coches = [];
     var bc = el('select', { 'aria-label': 'Réglage pour les agents cochés' });
-    [['Horaires modifiés', 'Nouveaux horaires'], ['Fermé', 'Pas de prestation'], ['', 'Inchangé']].forEach(function(o){ bc.appendChild(el('option', { value: o[0], text: o[1] })); });
+    [['Horaires modifiés', 'Nouveaux horaires'], ['Veille', 'Avancé la veille'], ['Fermé', 'Pas de prestation'], ['', 'Inchangé']].forEach(function(o){ bc.appendChild(el('option', { value: o[0], text: o[1] })); });
     var bd = el('input', { type: 'time', 'aria-label': 'Début pour les agents cochés' }), bf = el('input', { type: 'time', 'aria-label': 'Fin pour les agents cochés' });
-    bc.addEventListener('change', function(){ bd.disabled = bf.disabled = bc.value !== 'Horaires modifiés'; });
+    bc.addEventListener('change', function(){ bd.disabled = bf.disabled = bc.value !== 'Horaires modifiés' && bc.value !== 'Veille'; });
     var nb = el('b', { text: '0 agent coché' });
     var majNb = function(){ var n = coches.filter(function(x){ return x.cb.checked; }).length; nb.textContent = n + ' agent' + (n > 1 ? 's' : '') + ' coché' + (n > 1 ? 's' : ''); tout.checked = n === coches.length; };
     var bApp = el('button', { cls: 'btn pri sm', text: 'Appliquer aux agents cochés', onclick: function(){
       var L = coches.filter(function(x){ return x.cb.checked; });
       if (!L.length) return alert('Cochez d\'abord les agents concernés.');
-      if (bc.value === 'Horaires modifiés' && (!bd.value || !bf.value)) return alert('Indiquez le début et la fin.');
-      L.forEach(function(x){ x.e.choix = bc.value; if (bc.value === 'Horaires modifiés') { x.e.debut = bd.value; x.e.fin = bf.value; } x.e.coche = false; });
+      if ((bc.value === 'Horaires modifiés' || bc.value === 'Veille') && (!bd.value || !bf.value)) return alert('Indiquez le début et la fin.');
+      L.forEach(function(x){ x.e.choix = bc.value; if (bc.value === 'Horaires modifiés' || bc.value === 'Veille') { x.e.debut = bd.value; x.e.fin = bf.value; } x.e.coche = false; });
       spTable();
     } });
     w.appendChild(el('div', { cls: 'sp-bulk' }, [nb, ' → ', bc, 'de', bd, 'à', bf, bApp]));
@@ -1657,14 +1657,15 @@
       cb.addEventListener('change', function(){ e.coche = cb.checked; majNb(); });
       coches.push({ cb: cb, e: e });
       var sel = el('select', { 'aria-label': 'Ce jour-là pour ' + nomAgent(c.agentId) });
-      [['', 'Inchangé'], ['Horaires modifiés', 'Nouveaux horaires'], ['Fermé', 'Pas de prestation']].forEach(function(o){ sel.appendChild(el('option', { value: o[0], text: o[1] })); });
+      [['', 'Inchangé'], ['Horaires modifiés', 'Nouveaux horaires'], ['Veille', 'Avancé la veille'], ['Fermé', 'Pas de prestation']].forEach(function(o){ sel.appendChild(el('option', { value: o[0], text: o[1] })); });
       sel.value = e.choix;
       var deb = el('input', { type: 'time', value: e.debut || '', 'aria-label': 'Nouvelle heure de début' }), fin = el('input', { type: 'time', value: e.fin || '', 'aria-label': 'Nouvelle heure de fin' });
-      var maj = function(){ deb.disabled = fin.disabled = e.choix !== 'Horaires modifiés'; };
+      var maj = function(){ deb.disabled = fin.disabled = e.choix !== 'Horaires modifiés' && e.choix !== 'Veille'; };
       sel.addEventListener('change', function(){ e.choix = sel.value; maj(); });
       deb.addEventListener('input', function(){ e.debut = deb.value; }); fin.addEventListener('input', function(){ e.fin = fin.value; });
       maj();
-      w.appendChild(el('div', { cls: 'sp-r' }, [cb, el('b', { text: nomAgent(c.agentId) }), el('span', { cls: 'muted', text: hTxt(c) }), sel, deb, fin]));
+      var du0 = $('sp-du').value, au0 = $('sp-au').value || du0, nuit = c.debut < '06:00' && du0 === au0 ? ' (nuit du ' + fr(iso(addDays(new Date(du0 + 'T12:00'), -1))).slice(0, 5) + ' au ' + fr(du0).slice(0, 5) + ')' : '';
+      w.appendChild(el('div', { cls: 'sp-r' }, [cb, el('b', { text: nomAgent(c.agentId) }), el('span', { cls: 'muted', text: hTxt(c) + nuit }), sel, deb, fin]));
     });
     majNb();
   }
@@ -1723,7 +1724,7 @@
         el('div', { cls: 'muted', style: 'font-size:13px', text: spLabel(x) + ' · ' + detail })]), st]));
       if (x.type === 'Par agent') x.items.forEach(function(it){
         box.appendChild(el('div', { cls: 'sl' }, [el('span', {}, [el('b', { text: nomAgent(it.agentId) }), ' · habituellement ' + (it.orig || '?') + ' → ',
-          it.type === 'Fermé' ? el('span', { style: 'color:#b91c1c', text: 'pas de prestation' }) : el('b', { text: it.debut + '–' + (it.fin || '?') })])]));
+          it.type === 'Fermé' ? el('span', { style: 'color:#b91c1c', text: 'pas de prestation' }) : it.type === 'Veille' ? el('b', { text: 'avancé la veille, ' + it.debut + '–' + (it.fin || '?') }) : el('b', { text: it.debut + '–' + (it.fin || '?') })])]));
       });
       box.appendChild(el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px' }, [
         el('button', { cls: 'btn sec sm', text: 'Modifier', onclick: function(){ spRemplir(x); } }),
