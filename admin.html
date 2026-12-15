@@ -273,7 +273,7 @@
     <section id="t-alerts" class="hidden">
       <div class="card">
         <h2>Alertes <span class="sub" id="alerts-sub"></span></h2>
-        <p class="muted" style="margin:-4px 0 10px;font-size:13px">Seuls les sites cochés dans « Sites actifs » déclenchent des alertes.</p>
+        <p class="muted" style="margin:-4px 0 10px;font-size:13px">Seuls les sites cochés dans « Sites actifs » déclenchent des alertes. Cocher un site l'active aussi pour le pointage.</p>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px" id="al-f"><button class="chip on" data-alf="">Toutes</button><button class="chip" data-alf="todo">À traiter</button><button class="chip" data-alf="cours">En cours</button><button class="chip" data-alf="ok">Traitées</button></div>
         <table class="resp" id="tb-alerts"><thead><tr><th>Quand</th><th>Type</th><th>Agent</th><th>Site</th><th>Prévu</th><th>Détail</th><th>Superviseur</th><th>Retour</th></tr></thead><tbody></tbody></table>
       </div>
@@ -332,7 +332,7 @@
     <section id="t-actifs" class="hidden">
       <div class="card">
         <h2>Sites actifs : alertes</h2>
-        <p class="muted" style="margin:4px 0 10px;font-size:14px">Cochez les sites pour lesquels vous voulez être alerté en cas de retard, d'absence ou d'anomalie : alerte dans l'onglet Alertes, e-mail et notification au superviseur du site. Les sites non cochés ne déclenchent aucune alerte ; leurs pointages restent visibles dans Aujourd'hui, Historique et Prévu / Réalisé.</p>
+        <p class="muted" style="margin:4px 0 10px;font-size:14px">Cochez les sites pour lesquels vous voulez être alerté en cas de retard, d'absence ou d'anomalie : alerte dans l'onglet Alertes, e-mail et notification au superviseur du site. Les sites non cochés ne déclenchent aucune alerte ; leurs pointages restent visibles dans Aujourd'hui, Historique et Prévu / Réalisé. Cocher un site active aussi son pointage s'il était désactivé.</p>
         <div id="ac-regl" style="display:grid;gap:8px;font-size:14px"></div>
       </div>
       <div class="card" style="padding:10px 14px">
@@ -813,12 +813,13 @@
       var card = el('div', { cls: 'site', 'data-q': norm([s.nom, s.client, s.adresse].join(' ')) }, [
         el('h3', { text: s.nom }),
         el('div', { cls: 'muted', style: 'font-size:13px;margin-top:2px', text: [s.client, s.adresse].filter(Boolean).join(' · ') || ' ' }),
-        el('div', { style: 'margin-top:8px' }, [gps, s.actif ? null : badge('Désactivé', 'b-grey')]),
+        el('div', { style: 'margin-top:8px' }, [gps, s.actif ? null : badge('Désactivé : le scan est refusé', 'b-grey')]),
         s.cle ? box : el('p', { cls: 'err', text: 'Clé QR manquante : menu ⏱ Pointage > Compléter, dans la feuille.' }),
         el('div', { cls: 'acts' }, [
           el('button', { cls: 'btn pri sm', text: '🖨 Affiche', onclick: function(){ printPosters([{ s: s, src: qrSrc(box) }]); } }),
           el('button', { cls: 'btn sec sm', text: '🔗 Copier le lien', onclick: function(){ copy(siteUrl(s)); } }),
-          el('button', { cls: 'btn sec sm full', text: '📍 Utiliser ma position ici', onclick: function(ev){ setPos(s, ev.target); } })
+          el('button', { cls: 'btn sec sm full', text: '📍 Utiliser ma position ici', onclick: function(ev){ setPos(s, ev.target); } }),
+          el('button', { cls: 'btn ' + (s.actif ? 'sec' : 'pri') + ' sm full', text: s.actif ? 'Désactiver le pointage' : 'Activer le pointage', onclick: function(ev){ setActif(s, !s.actif, ev.target); } })
         ])
       ]);
       wrap.appendChild(card);
@@ -841,6 +842,16 @@
       .catch(function(){ window.prompt('Copiez le lien :', t); });
   }
 
+  function setActif(s, on, btn){
+    if (!on && !confirm('Désactiver le pointage du site « ' + s.nom + ' » ?\nLes agents ne pourront plus pointer sur ce site.')) return;
+    btn.disabled = true; btn.textContent = 'Enregistrement…';
+    api('admin_site_actif', { siteId: s.id, on: on }).then(function(){
+      toast(on ? 'Pointage activé pour ' + s.nom : 'Pointage désactivé pour ' + s.nom); load(true);
+    }).catch(function(e){
+      toast(/Action inconnue/.test(e.message) ? 'Le serveur du pointage n\'est pas encore à jour (nouveau Code.gs à déployer).' : e.message);
+      btn.disabled = false; btn.textContent = on ? 'Activer le pointage' : 'Désactiver le pointage';
+    });
+  }
   function setPos(s, btn){
     if (!navigator.geolocation) return toast('Localisation non disponible');
     if (!confirm('Enregistrer votre position actuelle comme position du site « ' + s.nom + ' » ?\nÀ faire uniquement si vous êtes sur place.')) return;
@@ -1326,9 +1337,10 @@
     if (!list.length || acMaj()) return;
     var avant = list.map(function(s){ return s.alertes; });
     list.forEach(function(s){ s.alertes = on; }); acBusy++; acErr(''); renderActifs();
+    var reactives = on ? list.filter(function(s){ return !s.actif; }) : [];
     api('admin_alertes_sites', { sites: list.map(function(s){ return { id: s.id, on: on }; }) })
       .catch(function(e){ list.forEach(function(s, i){ s.alertes = avant[i]; }); acErr('Non enregistré : ' + e.message); })
-      .then(function(){ acBusy--; renderActifs(); });
+      .then(function(){ acBusy--; if (reactives.length) load(true); else renderActifs(); });
   }
   $('q-actifs').addEventListener('input', renderActifs);
   [].forEach.call(document.querySelectorAll('[data-af]'), function(b){ b.addEventListener('click', function(){ acF = b.getAttribute('data-af'); renderActifs(); }); });
