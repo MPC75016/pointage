@@ -142,7 +142,7 @@
   function setAll(cls, txt){ var els = document.querySelectorAll('.'+cls); for (var i=0;i<els.length;i++) els[i].textContent = txt; }
 
   function api(action, data){
-    var body = Object.assign({ action: action, s: S, k: K }, data || {});
+    var body = Object.assign({ action: action, s: S, k: K, dev: dev }, data || {});
     return fetch(API, { method: 'POST', body: JSON.stringify(body) })
       .catch(function(){ throw new Error('Pas de connexion internet. Vérifiez le réseau et réessayez.'); })
       .then(function(r){ return r.json().catch(function(){ throw new Error('Le serveur ne répond pas correctement. Réessayez dans un instant.'); }); })

@@ -505,6 +505,8 @@
     del: function(k){ try { sessionStorage.removeItem(k); localStorage.removeItem(k); } catch(e){} }
   };
   var pwd = store.get('mp_admin');
+  // identifiant de ce navigateur : en cas d'erreurs de mot de passe, seul cet appareil est bloqué
+  var cli = null; try { cli = localStorage.getItem('mp_acli'); if (!cli) { cli = Math.random().toString(36).slice(2, 12); localStorage.setItem('mp_acli', cli); } } catch(e){ cli = Math.random().toString(36).slice(2, 12); }
   var D = null, tab = 'today', timer = null;
   var BASE = new URL('./', location.href).href;
 
@@ -513,7 +515,7 @@
   function api(action, data){
     if (/^admin_/.test(action) && ['admin_planning', 'admin_rapport'].indexOf(action) === -1) aRafraichir = true;
     if (action === 'admin' && aRafraichir) { data = Object.assign({ frais: true }, data || {}); aRafraichir = false; }
-    return fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ action: action, pwd: pwd }, data || {})) })
+    return fetch(API, { method: 'POST', body: JSON.stringify(Object.assign({ action: action, pwd: pwd, cli: cli }, data || {})) })
       .catch(function(){ throw new Error('Connexion impossible. Vérifiez internet.'); })
       .then(function(r){ return r.json().catch(function(){ throw new Error('Réponse du serveur illisible (vérifiez l\'URL dans config.js et le déploiement).'); }); })
       .then(function(j){ if (!j.ok) throw new Error(j.error || 'Erreur'); return j; });
@@ -784,19 +786,32 @@
           [st, a.action ? el('div', { style: 'font-weight:600;margin-top:3px', text: a.action }) : null, a.commentaire ? el('div', { cls: 'muted', style: 'font-size:13px', text: '« ' + a.commentaire + ' »' }) : null,
            a.traiteLe ? el('div', { cls: 'muted', style: 'font-size:12px', text: 'le ' + a.traiteLe + ((a.historique || []).length > 1 ? ' · ' + a.historique.length + ' retours' : '') }) : null]);
       }
-      return el('tr', null, [td('Quand', a.quand, 'num'), td('Type', badge(a.type, c)), td('Agent', a.agent, 'head'), td('Site', a.site), td('Prévu', a.prevu, 'num'), td('Détail', a.detail),
+      return el('tr', null, [td('Quand', a.quand, 'num'), td('Type', badge(a.type, c)), td('Agent', a.agent, 'head'), td('Site', a.site), td('Prévu', a.prevu, 'num'), td('Détail', a.type === 'Autre téléphone' && a.agentId ? el('div', null, [el('div', { text: a.detail }), telBtn(a)]) : a.detail),
         td('Superviseur', a.superviseur || '—'), td('Retour', ret || el('span', { cls: 'muted', text: a.supId ? '' : 'site sans superviseur' }))]);
     }), alF ? 'Aucune alerte dans ce filtre.' : 'Aucune alerte sur la période. 👍');
   }
 
   // ---------- Sites & QR
+  // Alerte « Autre téléphone » : autoriser le nouveau téléphone de l'agent (ou effacer le téléphone retenu)
+  function telBtn(a){
+    var dev = String(a.cle || '').split('|')[4] || '';
+    if (dev === 'inconnu') dev = '';
+    return el('button', { cls: 'btn sec sm', style: 'margin-top:6px', text: dev ? 'Autoriser ce nouveau téléphone' : 'Effacer le téléphone retenu', onclick: function(ev){
+      var msg = dev ? 'Autoriser ce téléphone comme téléphone de ' + a.agent + ' ?\nSon ancien téléphone sera alors signalé s\'il pointe encore avec.'
+                    : 'Effacer le téléphone retenu pour ' + a.agent + ' ?\nLe prochain téléphone avec lequel il pointera sera retenu.';
+      if (!confirm(msg)) return;
+      var b = ev.target; b.disabled = true; b.textContent = 'Enregistrement…';
+      api('admin_agent_tel', { agentId: a.agentId, dev: dev }).then(function(){ toast('Téléphone mis à jour pour ' + a.agent); b.textContent = 'Fait'; })
+        .catch(function(e){ toast(/Action inconnue/.test(e.message) ? 'Le serveur du pointage n\'est pas encore à jour (nouveau Code.gs à déployer).' : e.message); b.disabled = false; b.textContent = dev ? 'Autoriser ce nouveau téléphone' : 'Effacer le téléphone retenu'; });
+    } });
+  }
   function siteUrl(s){ return BASE + '?s=' + encodeURIComponent(s.id) + '&k=' + encodeURIComponent(s.cle); }
   function qrInto(box, text){
     box.textContent = '';
     if (window.QRCode) {
       new QRCode(box, { text: text, width: 360, height: 360, colorDark: '#0d2b45', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
     } else {
-      box.appendChild(el('img', { alt: 'QR code', src: 'https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=0&data=' + encodeURIComponent(text) }));
+      box.appendChild(el('p', { cls: 'err', text: 'QR code non affiché : la bibliothèque n\'a pas pu se charger. Rechargez la page.' }));
     }
   }
   function qrSrc(box){
@@ -807,6 +822,8 @@
   function renderSites(){
     var wrap = $('sites'); wrap.textContent = '';
     if (!D.sites.length) { wrap.appendChild(el('div', { cls: 'card empty', text: 'Ajoutez vos sites dans l\'onglet « Sites » de la feuille Google.' })); return; }
+    var sansGps = D.sites.filter(function(s){ return s.actif && s.lat == null; });
+    if (sansGps.length) wrap.appendChild(el('div', { cls: 'card', style: 'border-left:4px solid #c2410c;grid-column:1/-1', text: sansGps.length + ' site(s) actif(s) sans position GPS : le pointage y est refusé. Sur place, ouvrez la carte du site et touchez « Utiliser ma position ici ». Sites : ' + sansGps.map(function(s){ return s.nom; }).join(', ') }));
     D.sites.forEach(function(s){
       var box = el('div', { cls: 'qr' });
       var gps = s.lat != null ? badge('GPS OK · rayon ' + s.rayon + ' m', 'b-ok') : badge('Position GPS manquante', 'b-bad');
